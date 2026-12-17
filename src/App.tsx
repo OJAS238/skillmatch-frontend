@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { API_BASE_URL } from "./config";
 import Assessment from "./components/Assessment";
 import Dashboard from "./components/Dashboard";
@@ -7,7 +7,8 @@ import FocusLesson from "./components/FocusLesson";
 import Badges from "./components/Badges";
 import Profile from "./components/Profile";
 import AuthPage from "./components/AuthPage";
-import { Sparkles, Network, RefreshCw, CheckCircle2, Award, Zap, BookOpen, Layers } from "lucide-react";
+import { getStyleLabel, getGoalLabel, getCommitmentLabel } from "./utils/labels";
+import { Sparkles, RefreshCw, CheckCircle2, Award, Zap, BookOpen, Layers } from "lucide-react";
 
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
@@ -18,17 +19,56 @@ export default function App() {
   const [activeTab, setActiveTab] = useState("Skill Tree");
   const [activeLessonNode, setActiveLessonNode] = useState<{ title: string; description?: string; xp?: number; topic?: string; learningStyle?: string } | null>(null);
   const [isGeneratingPath, setIsGeneratingPath] = useState(false);
+  const [generateError, setGenerateError] = useState<string | null>(null);
+  const [curriculum, setCurriculum] = useState<any | null>(null);
+  const [userName, setUserName] = useState<string>(() => localStorage.getItem("skillmatch_username") || "");
+  // True while we check, right after login, whether this user already has a saved path
+  const [restoringSession, setRestoringSession] = useState<boolean>(isAuthenticated);
+
+  // On login / page refresh: load the saved user. If they already have a path,
+  // skip the assessment and go straight to the dashboard.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const userId = localStorage.getItem("skillmatch_userId");
+    if (!userId) { setRestoringSession(false); return; }
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/auth/user/${userId}`);
+        const data = await res.json();
+        if (cancelled) return;
+        if (data.success && data.user) {
+          setUserName(data.user.name);
+          localStorage.setItem("skillmatch_username", data.user.name);
+          if (data.user.learningPath) {
+            setCurriculum(data.user.learningPath);
+            // The saved learning style drives labels in Dashboard, Badges, Leaderboard, Profile
+            setCompletedAnswers({ learning_style: data.user.learningStyle });
+            setShowDashboard(true);
+          }
+        }
+      } catch (err) {
+        console.error("Could not restore session:", err);
+      } finally {
+        if (!cancelled) setRestoringSession(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [isAuthenticated]);
 
   const handleAssessmentComplete = async (answers: Record<string, string>) => {
     console.log("Assessment completed with answers:", answers);
     setCompletedAnswers(answers);
     setIsGeneratingPath(true);
+    setGenerateError(null);
+    setCurriculum(null);
 
     // Send answers to backend to generate personalized curriculum
     try {
       const userId = localStorage.getItem("skillmatch_userId");
       if (!userId) {
-        console.error("No logged-in user found — please sign in again.");
+        setGenerateError("No logged-in user found. Please sign in again.");
         return;
       }
       const response = await fetch(`${API_BASE_URL}/api/quiz/generate`, {
@@ -45,13 +85,14 @@ export default function App() {
 
       const data = await response.json();
       if (data.success) {
-        console.log("Curriculum generated successfully:", data.curriculum);
-        // Dashboard will fetch the freshly generated curriculum on next load
+        setCurriculum(data.curriculum);
       } else {
         console.error("Failed to generate curriculum:", data.message);
+        setGenerateError(data.message || "We couldn't build your path. Please try again.");
       }
     } catch (err) {
       console.error("Error generating curriculum:", err);
+      setGenerateError("We couldn't reach the server. Please try again.");
     } finally {
       setIsGeneratingPath(false);
     }
@@ -62,54 +103,45 @@ export default function App() {
     setShowDashboard(false);
     setActiveTab("Skill Tree");
     setActiveLessonNode(null);
+    setGenerateError(null);
+    setCurriculum(null);
   };
 
   const handleSignOut = () => {
     localStorage.removeItem("skillmatch_token");
     localStorage.removeItem("skillmatch_userId");
+    localStorage.removeItem("skillmatch_username");
+    localStorage.removeItem("skillmatch_useremail");
+    setUserName("");
     setIsAuthenticated(false);
     handleRestart();
-  };
-
-  // Helper to resolve user-friendly labels for selected options
-  const getStyleLabel = (style: string) => {
-    switch (style) {
-      case "visual": return "Visual Mapper";
-      case "auditory": return "Aural Listener";
-      case "kinesthetic": return "Kinesthetic Builder";
-      default: return "Adaptive Learner";
-    }
-  };
-
-  const getGoalLabel = (goal: string) => {
-    switch (goal) {
-      case "career": return "Career Transformation";
-      case "mastery": return "Engineering Craft Mastery";
-      case "hobby": return "Indie App Creation";
-      default: return "Skill Enrichment";
-    }
-  };
-
-  const getCommitmentLabel = (commit: string) => {
-    switch (commit) {
-      case "casual": return "15 Mins / Day (Sustained)";
-      case "focused": return "45 Mins / Day (Optimal)";
-      case "intense": return "2 Hours+ / Day (Sprint)";
-      default: return "Self-Paced";
-    }
   };
 
   if (!isAuthenticated) {
     return (
       <AuthPage 
         onAuthSuccess={({ name, email }) => {
-          if (name) localStorage.setItem("skillmatch_username", name);
+          if (name) { localStorage.setItem("skillmatch_username", name); setUserName(name); }
           if (email) localStorage.setItem("skillmatch_useremail", email);
+          setRestoringSession(true);
           setIsAuthenticated(true);
         }} 
       />
     );
   }
+
+  if (restoringSession) {
+    return (
+      <div className="bg-[#0f0f0f] min-h-screen flex items-center justify-center text-gray-400 font-sans">
+        <RefreshCw className="w-5 h-5 animate-spin mr-3" />
+        Loading your progress...
+      </div>
+    );
+  }
+
+  const milestones: { title: string; description: string }[] = Array.isArray(curriculum?.milestones)
+    ? curriculum.milestones
+    : [];
 
   return (
     <div className="bg-[#0f0f0f] min-h-screen text-gray-200 font-sans">
@@ -173,7 +205,7 @@ export default function App() {
             </h1>
             
             <p className="text-sm text-gray-400 max-w-lg mx-auto mb-8 leading-relaxed">
-              Congratulations Alex, your learning style preferences have been processed! We've structured a bespoke learning tree tailored to your preferences.
+              {isGeneratingPath ? `Hang tight${userName ? `, ${userName}` : ""}, we're building your personalised learning tree...` : generateError ? "Something went wrong while building your path." : `Congratulations${userName ? ` ${userName}` : ""}, your preferences have been processed! Here is the learning tree we built for you.`}
             </p>
 
             {/* Genome Summary Grid */}
@@ -190,7 +222,7 @@ export default function App() {
                 <span className="text-[10px] text-gray-500 uppercase tracking-wider block mb-1">Target Trajectory</span>
                 <span className="text-white font-display text-sm font-semibold flex items-center gap-1.5">
                   <BookOpen className="w-4 h-4 text-purple-400" />
-                  {getGoalLabel(completedAnswers.primary_goal)}
+                  {curriculum?.targetTrajectory || getGoalLabel(completedAnswers.primary_goal)}
                 </span>
               </div>
 
@@ -198,7 +230,7 @@ export default function App() {
                 <span className="text-[10px] text-gray-500 uppercase tracking-wider block mb-1">Pacing & Commitment</span>
                 <span className="text-white font-display text-sm font-semibold flex items-center gap-1.5">
                   <Award className="w-4 h-4 text-purple-400" />
-                  {getCommitmentLabel(completedAnswers.commitment)}
+                  {curriculum?.pacingLabel || getCommitmentLabel(completedAnswers.commitment)}
                 </span>
               </div>
             </div>
@@ -210,38 +242,23 @@ export default function App() {
                 Custom Learning Path Milestone Preview
               </h3>
 
-              <div className="relative border-l border-white/10 pl-6 ml-2 space-y-6">
-                
-                {/* Node 1 */}
-                <div className="relative">
-                  <span className="absolute -left-[29px] top-1 w-3.5 h-3.5 rounded-full bg-purple-500 shadow-[0_0_10px_rgba(168,85,247,0.6)]"></span>
-                  <h4 className="text-sm text-white font-bold font-display">Milestone 1: Core Fundamentals</h4>
-                  <p className="text-xs text-gray-400 mt-0.5">
-                    {completedAnswers.learning_style === "visual" && "Explore multi-dimensional visual flowcharts and architecture layout blueprints."}
-                    {completedAnswers.learning_style === "auditory" && "Listen to highly detailed podcast breakdowns and live code-review walkthroughs."}
-                    {completedAnswers.learning_style === "kinesthetic" && "Dive directly into sandboxed developer playgrounds with instant compiling tests."}
-                  </p>
+              {isGeneratingPath ? (
+                <p className="text-xs text-gray-500">Generating milestones...</p>
+              ) : generateError ? (
+                <p className="text-xs text-red-400">{generateError}</p>
+              ) : milestones.length === 0 ? (
+                <p className="text-xs text-gray-500">No milestones available yet.</p>
+              ) : (
+                <div className="relative border-l border-white/10 pl-6 ml-2 space-y-6">
+                  {milestones.map((m, i) => (
+                    <div key={i} className="relative">
+                      <span className="absolute -left-[29px] top-1 w-3.5 h-3.5 rounded-full bg-purple-500 shadow-[0_0_10px_rgba(168,85,247,0.5)]"></span>
+                      <h4 className="text-sm text-white font-bold font-display">{m.title}</h4>
+                      <p className="text-xs text-gray-400 mt-0.5">{m.description}</p>
+                    </div>
+                  ))}
                 </div>
-
-                {/* Node 2 */}
-                <div className="relative">
-                  <span className="absolute -left-[29px] top-1 w-3.5 h-3.5 rounded-full bg-purple-400 shadow-[0_0_10px_rgba(168,85,247,0.4)]"></span>
-                  <h4 className="text-sm text-white font-bold font-display">Milestone 2: Complex System Synthesis</h4>
-                  <p className="text-xs text-gray-400 mt-0.5">
-                    Synthesize complex components and optimize reactive states with state management models.
-                  </p>
-                </div>
-
-                {/* Node 3 */}
-                <div className="relative">
-                  <span className="absolute -left-[29px] top-1 w-3.5 h-3.5 rounded-full bg-purple-600"></span>
-                  <h4 className="text-sm text-white font-bold font-display">Milestone 3: Production Scale & Deployment</h4>
-                  <p className="text-xs text-gray-400 mt-0.5">
-                    Launch highly resilient custom products with robust full-stack pipelines.
-                  </p>
-                </div>
-
-              </div>
+              )}
             </div>
 
             {/* Reset Button */}
@@ -256,7 +273,7 @@ export default function App() {
               
               <button
                 onClick={() => setShowDashboard(true)}
-                disabled={isGeneratingPath}
+                disabled={isGeneratingPath || !!generateError}
                 className="w-full sm:w-auto px-10 py-4 bg-purple-600 hover:bg-purple-500 text-white font-display text-xs font-bold uppercase tracking-widest rounded-2xl transition-all shadow-lg shadow-purple-600/20 flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isGeneratingPath ? (
@@ -279,7 +296,3 @@ export default function App() {
     </div>
   );
 }
-
-
-
-
