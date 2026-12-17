@@ -44,7 +44,18 @@ export default function App() {
           if (data.user.learningPath) {
             setCurriculum(data.user.learningPath);
             // The saved learning style drives labels in Dashboard, Badges, Leaderboard, Profile
-            setCompletedAnswers({ learning_style: data.user.learningStyle });
+            const a = data.user.assessment;
+            setCompletedAnswers(
+              a
+                ? {
+                    course_track: a.course_track,
+                    level: a.level,
+                    primary_goal: a.primary_goal,
+                    commitment: a.commitment,
+                    learning_style: a.learning_style,
+                  }
+                : { learning_style: data.user.learningStyle } // users created before the assessment field existed
+            );
             setShowDashboard(true);
           }
         }
@@ -74,13 +85,8 @@ export default function App() {
       const response = await fetch(`${API_BASE_URL}/api/quiz/generate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId,
-          topic: answers.course_track || "React",
-          learningStyle: answers.learning_style || "Visual",
-          pacingPreference: answers.commitment || "Casual (15m)",
-          answers
-        })
+        // The server validates the answers and derives everything else from them
+        body: JSON.stringify({ userId, answers })
       });
 
       const data = await response.json();
