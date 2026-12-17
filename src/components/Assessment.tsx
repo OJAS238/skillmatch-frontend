@@ -21,7 +21,10 @@ import {
   Layers,
   Server,
   Brain,
-  Lock
+  Lock,
+  Sprout,
+  Hammer,
+  Rocket
 } from "lucide-react";
 
 interface AssessmentProps {
@@ -88,33 +91,62 @@ export default function Assessment({ onComplete }: AssessmentProps) {
 
   const questions: Question[] = [
     {
-      id: "learning_style",
-      questionText: "How do you learn best?",
-      subtitle: "Tell us your preferred learning style so we can tailor your Skill Tree journey.",
+      id: "course_track",
+      questionText: "Choose your core track",
+      subtitle: "Select a specialized path to shape your Skill Tree and unlock advanced modules.",
       options: [
         {
-          id: "visual",
-          title: "Visual",
-          description: "I learn best through diagrams, videos, and visual mapping of complex concepts.",
-          icon: Eye,
+          id: "frontend",
+          title: "Frontend Architecture",
+          description: "Master React, Next.js, Tailwind, and modern UI engineering patterns.",
+          icon: Layers,
           accentColor: "#45ffba"
         },
         {
-          id: "auditory",
-          title: "Auditory",
-          description: "I prefer listening to lectures, podcasts, and participating in group discussions.",
-          icon: Headphones,
+          id: "backend",
+          title: "Backend Engineering",
+          description: "Node.js, databases, APIs, and scalable distributed system design.",
+          icon: Server,
           accentColor: "#d0bcff"
         },
         {
-          id: "kinesthetic",
-          title: "Kinesthetic",
-          description: "I am a hands-on learner. I learn by doing, building, and physical experimentation.",
-          icon: Wrench,
+          id: "ai",
+          title: "AI & LLM Systems",
+          description: "Python, vector databases, intelligent agents, and applied machine learning.",
+          icon: Brain,
           accentColor: "#6d3bd7"
         }
       ],
-      footerTip: "You're unlocking the 'Architect' path. Keep going!"
+      footerTip: "This shapes the modules and skill nodes in your generated tree."
+    },
+    {
+      id: "level",
+      questionText: "What is your starting level?",
+      subtitle: "We'll skip what you already know and start your path at the right place.",
+      options: [
+        {
+          id: "beginner",
+          title: "Beginner",
+          description: "I'm new to this track and want to start from the basics.",
+          icon: Sprout,
+          accentColor: "#45ffba"
+        },
+        {
+          id: "intermediate",
+          title: "Intermediate",
+          description: "I've built a few small projects and know the fundamentals.",
+          icon: Hammer,
+          accentColor: "#d0bcff"
+        },
+        {
+          id: "advanced",
+          title: "Advanced",
+          description: "I'm comfortable building on my own and want to go deeper.",
+          icon: Rocket,
+          accentColor: "#6d3bd7"
+        }
+      ],
+      footerTip: "Your level decides which lessons you can skip."
     },
     {
       id: "primary_goal",
@@ -175,33 +207,33 @@ export default function Assessment({ onComplete }: AssessmentProps) {
      footerTip: "Consistency is key! A 5-day streak unlocks double multiplier XP."
     },
     {
-      id: "course_track",
-      questionText: "Choose your core track",
-      subtitle: "Select a specialized path to shape your Skill Tree and unlock advanced modules.",
+      id: "learning_style",
+      questionText: "How do you learn best?",
+      subtitle: "Tell us your preferred learning style so we can tailor your Skill Tree journey.",
       options: [
         {
-          id: "frontend",
-          title: "Frontend Architecture",
-          description: "Master React, Next.js, Tailwind, and modern UI engineering patterns.",
-          icon: Layers,
+          id: "visual",
+          title: "Visual",
+          description: "I learn best through diagrams, videos, and visual mapping of complex concepts.",
+          icon: Eye,
           accentColor: "#45ffba"
         },
         {
-          id: "backend",
-          title: "Backend Engineering",
-          description: "Node.js, databases, APIs, and scalable distributed system design.",
-          icon: Server,
+          id: "auditory",
+          title: "Auditory",
+          description: "I prefer listening to lectures, podcasts, and participating in group discussions.",
+          icon: Headphones,
           accentColor: "#d0bcff"
         },
         {
-          id: "ai",
-          title: "AI & LLM Systems",
-          description: "Python, vector databases, intelligent agents, and applied machine learning.",
-          icon: Brain,
+          id: "kinesthetic",
+          title: "Kinesthetic",
+          description: "I am a hands-on learner. I learn by doing, building, and physical experimentation.",
+          icon: Wrench,
           accentColor: "#6d3bd7"
         }
       ],
-      footerTip: "This shapes the modules and skill nodes in your generated tree."
+      footerTip: "You're unlocking the 'Architect' path. Keep going!"
     }
   ];
 
@@ -527,7 +559,6 @@ export default function Assessment({ onComplete }: AssessmentProps) {
     </div>
   );
 }
-
 
 
 

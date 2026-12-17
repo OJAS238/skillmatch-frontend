@@ -19,6 +19,13 @@ export const COMMITMENT_LABELS: Record<string, string> = {
   intense: "Hyper Focus (2h+)",
 };
 
+export const LEVEL_LABELS: Record<string, string> = {
+  beginner: "Beginner",
+  intermediate: "Intermediate",
+  advanced: "Advanced",
+};
+
+export const getLevelLabel = (id?: string) => (id && LEVEL_LABELS[id]) || "Not specified";
 export const getStyleLabel = (id?: string) => (id && STYLE_LABELS[id]) || "Adaptive Learner";
 export const getGoalLabel = (id?: string) => (id && GOAL_LABELS[id]) || "Skill Enrichment";
 export const getCommitmentLabel = (id?: string) => (id && COMMITMENT_LABELS[id]) || "Self-Paced";
