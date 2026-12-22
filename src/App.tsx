@@ -3,7 +3,9 @@ import { API_BASE_URL } from "./config";
 import Assessment from "./components/Assessment";
 import Dashboard from "./components/Dashboard";
 import Leaderboard from "./components/Leaderboard";
-import FocusLesson from "./components/FocusLesson";
+import LessonPage from "./components/LessonPage";
+import ErrorBoundary from "./components/ErrorBoundary";
+import type { PathLesson } from "./types";
 import Badges from "./components/Badges";
 import Profile from "./components/Profile";
 import AuthPage from "./components/AuthPage";
@@ -17,7 +19,7 @@ export default function App() {
   const [completedAnswers, setCompletedAnswers] = useState<Record<string, string> | null>(null);
   const [showDashboard, setShowDashboard] = useState(false);
   const [activeTab, setActiveTab] = useState("Skill Tree");
-  const [activeLessonNode, setActiveLessonNode] = useState<{ title: string; description?: string; xp?: number; topic?: string; learningStyle?: string } | null>(null);
+  const [activeLesson, setActiveLesson] = useState<PathLesson | null>(null);
   const [isGeneratingPath, setIsGeneratingPath] = useState(false);
   const [generateError, setGenerateError] = useState<string | null>(null);
   const [curriculum, setCurriculum] = useState<any | null>(null);
@@ -108,7 +110,7 @@ export default function App() {
     setCompletedAnswers(null);
     setShowDashboard(false);
     setActiveTab("Skill Tree");
-    setActiveLessonNode(null);
+    setActiveLesson(null);
     setGenerateError(null);
     setCurriculum(null);
   };
@@ -150,11 +152,12 @@ export default function App() {
     : [];
 
   return (
+    <ErrorBoundary>
     <div className="bg-[#0f0f0f] min-h-screen text-gray-200 font-sans">
       {!completedAnswers ? (
         <Assessment onComplete={handleAssessmentComplete} />
-      ) : activeLessonNode ? (
-        <FocusLesson lessonNode={activeLessonNode} onClose={() => setActiveLessonNode(null)} />
+      ) : activeLesson ? (
+        <LessonPage lesson={activeLesson} learningStyle={completedAnswers.learning_style} onClose={() => setActiveLesson(null)} />
       ) : showDashboard ? (
         activeTab === "Leaderboard" ? (
           <Leaderboard
@@ -184,7 +187,7 @@ export default function App() {
             selectedAnswers={completedAnswers}
             activeTab={activeTab}
             onNavigate={setActiveTab}
-            onStartLesson={(lessonNode) => setActiveLessonNode(lessonNode)}
+            onOpenLesson={(lesson) => setActiveLesson(lesson)}
           />
         )
       ) : (
@@ -300,5 +303,6 @@ export default function App() {
         </div>
       )}
     </div>
+    </ErrorBoundary>
   );
 }
