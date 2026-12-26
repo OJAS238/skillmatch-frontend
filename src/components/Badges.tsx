@@ -77,16 +77,6 @@ export default function Badges({ onNavigate, onRestart, selectedAnswers, activeT
   const xpProgressPercent = userStats ? Math.min(100, Math.round((userStats.xp / xpForNextLevel) * 100)) : 0;
   const userLevel = userStats ? Math.floor(userStats.xp / 500) + 1 : 1;
 
-  // Local demo state for the "current challenge" progress ring — not yet
-  // backed by a Mongo field, seeded from real nodesVisited so it's not a
-  // pure fake number.
-  const [challengeProgress, setChallengeProgress] = useState(0);
-  useEffect(() => {
-    if (userStats) {
-      setChallengeProgress(Math.min(5, userStats.nodesVisited));
-    }
-  }, [userStats]);
-
   // Read learning style from selectedAnswers or default to "Visual"
   const learningStyle = selectedAnswers?.learning_style || "visual";
   const learningStyleLabel =
@@ -350,7 +340,7 @@ export default function Badges({ onNavigate, onRestart, selectedAnswers, activeT
             </button>
           </nav>
 
-          {/* Current level display + Upgrade promo card */}
+          {/* Current level display */}
           <div className="mt-auto p-5 rounded-2xl bg-[#111827]/80 border border-white/5 relative overflow-hidden group">
             <h4 className="font-display text-xs text-purple-400 uppercase tracking-widest font-bold mb-1">
               Current Level
@@ -365,9 +355,6 @@ export default function Badges({ onNavigate, onRestart, selectedAnswers, activeT
                 Retake Assessment
               </button>
             )}
-            <button className="w-full py-2.5 bg-purple-600 hover:bg-purple-500 text-white font-display text-xs font-bold rounded-xl transition-all active:scale-95 cursor-pointer shadow-lg shadow-purple-600/10">
-              Upgrade to Pro
-            </button>
           </div>
         </aside>
 
@@ -527,65 +514,18 @@ export default function Badges({ onNavigate, onRestart, selectedAnswers, activeT
                     Master the art of {learningStyle === "kinesthetic" ? "tactile, motion-driven UI components and rich spatial interactions" : learningStyle === "auditory" ? "narrated walkthroughs and verbal reasoning through complex concepts" : "structured visual maps and diagram-driven problem solving"}.
                   </p>
 
-                  {/* Criteria completion details box */}
                   <div className="w-full space-y-5">
-                    
-                    <div className="p-4 rounded-2xl bg-[#030712]/60 border border-white/5 space-y-4">
-                      
-                      <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-xl bg-purple-600/10 text-purple-400 flex items-center justify-center shrink-0 border border-purple-500/10">
-                          <CheckCircle2 className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <p className="text-[10px] text-gray-500 font-bold uppercase">Criteria</p>
-                          <p className="text-xs font-bold text-white">
-                            Complete 5 {learningStyleLabel} Lessons
-                          </p>
-                        </div>
-                      </div>
 
-                      {/* Lesson counts progress tracker bar */}
-                      <div className="space-y-2">
-                        <div className="flex justify-between items-center text-[10px] font-bold">
-                          <span className="text-gray-400">{learningStyleLabel} Mastery</span>
-                          <span className="text-[#00f1ab] font-mono">{challengeProgress} / 5 Lessons</span>
-                        </div>
-                        
-                        <div className="h-2 w-full bg-[#121c38] rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-gradient-to-r from-purple-500 to-[#00f1ab] rounded-full transition-all duration-500"
-                            style={{ width: `${(challengeProgress / 5) * 100}%` }}
-                          ></div>
-                        </div>
-                      </div>
+                    <p className="p-4 rounded-2xl bg-[#030712]/60 border border-white/5 text-xs text-gray-400 leading-relaxed text-center">
+                      Badge progress will show here once lesson tracking is added. Until then, your lessons are the way to move forward.
+                    </p>
 
-                    </div>
-
-                    {/* Gradient Continue Challenge Button */}
                     <button
-                      onClick={() => {
-                        if (challengeProgress < 5) {
-                          setChallengeProgress((prev) => prev + 1);
-                        } else {
-                          alert("Congratulations! Challenge completely finished!");
-                        }
-                      }}
-                      className="w-full py-3.5 bg-gradient-to-r from-purple-600 to-indigo-500 hover:from-purple-500 hover:to-indigo-400 text-white font-display text-xs font-bold uppercase tracking-wider rounded-xl transition-all active:scale-95 cursor-pointer shadow-lg shadow-purple-600/25 flex items-center justify-center gap-1.5"
+                      onClick={() => onNavigate("Skill Tree")}
+                      className="w-full py-3.5 bg-gradient-to-r from-purple-600 to-indigo-500 hover:from-purple-500 hover:to-indigo-400 text-white font-display text-xs font-bold uppercase tracking-widest rounded-xl transition-all shadow-lg shadow-purple-600/20 active:scale-95 cursor-pointer"
                     >
-                      {challengeProgress >= 5 ? "Claim Badge Reward" : "Continue Challenge"}
+                      Continue learning
                     </button>
-
-                    {/* Meta stats tags */}
-                    <div className="flex justify-center gap-5 text-[10px] font-bold text-gray-500 uppercase tracking-widest pt-2">
-                      <span className="flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5 text-gray-500" />
-                        4 Days Left
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <Award className="w-3.5 h-3.5 text-gray-500" />
-                        250 XP Reward
-                      </span>
-                    </div>
 
                   </div>
 
@@ -646,4 +586,3 @@ export default function Badges({ onNavigate, onRestart, selectedAnswers, activeT
     </div>
   );
 }
-

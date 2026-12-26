@@ -1,6 +1,10 @@
-import { useState } from "react";
-import { ArrowLeft, Clock, ExternalLink, Play, Wrench, Info, Check, Languages } from "lucide-react";
+import { useRef, useState } from "react";
+import { ArrowLeft, Clock, ExternalLink, Play, Wrench, Info, Check, Languages, Lock, PartyPopper } from "lucide-react";
 import type { PathLesson, PathVariant } from "../types";
+import YouTubePlayer from "./YouTubePlayer";
+import type { YouTubePlayerHandle } from "./YouTubePlayer";
+import { loadProgress, saveProgress } from "../utils/lessonProgress";
+import type { LessonProgress, VideoProgress } from "../utils/lessonProgress";
 
 interface LessonPageProps {
   lesson: PathLesson;
@@ -63,22 +67,103 @@ function VideoFrame({ videoId, startSec, endSec, autoplay, title }: { videoId: s
   );
 }
 
-function VideoVariantView({ variant }: { variant: PathVariant }) {
-  const [segIndex, setSegIndex] = useState(0);
-  const [autoplay, setAutoplay] = useState(false); // only start by itself after the learner has chosen a part
+interface ProgressApi {
+  progress: LessonProgress;
+  update: (fn: (p: LessonProgress) => LessonProgress) => void;
+}
+
+const markDone = (p: LessonProgress, variantId: string): LessonProgress =>
+  p.doneVariants.includes(variantId) ? p : { ...p, doneVariants: [...p.doneVariants, variantId] };
+
+function VideoVariantView({ variant, api }: { variant: PathVariant; api: ProgressApi }) {
   const video = variant.video!;
   const segments = variant.segments || [];
-  const seg = segments[Math.min(segIndex, segments.length - 1)];
+  const last = segments.length - 1;
+  const saved: VideoProgress | undefined = api.progress.video[variant.id];
+  const done = api.progress.doneVariants.includes(variant.id);
+
+  const playerRef = useRef<YouTubePlayerHandle>(null);
+  // where to open: the saved part (clamped in case the catalog changed), else the first
+  const [startSeg] = useState(() => (saved && saved.segIndex <= last ? saved.segIndex : 0));
+  const [startPos] = useState(() => saved?.pos ?? null);
+  const [active, setActive] = useState(startSeg);
+  const [failed, setFailed] = useState(false); // the YouTube player could not start (blocked or embedding off)
+
+  const ended = saved?.ended || [];
   const showParts = segments.length > 1 || (segments.length === 1 && segments[0].label !== "Full video");
 
-  const go = (i: number) => {
-    setSegIndex(i);
-    setAutoplay(true);
+  const patchVideo = (fn: (v: VideoProgress) => VideoProgress) =>
+    api.update((p) => ({ ...p, video: { ...p.video, [variant.id]: fn(p.video[variant.id] || { ended: [], segIndex: 0, pos: null }) } }));
+
+  const onSegmentStart = (i: number) => {
+    setActive(i);
+    patchVideo((v) => ({ ...v, segIndex: i, pos: null }));
   };
+  const onSegmentEnded = (i: number) => {
+    api.update((p) => {
+      const v = p.video[variant.id] || { ended: [], segIndex: 0, pos: null };
+      const nextEnded = v.ended.includes(i) ? v.ended : [...v.ended, i];
+      const withVideo = { ...p, video: { ...p.video, [variant.id]: { ...v, ended: nextEnded, pos: null } } };
+      return nextEnded.length >= segments.length ? markDone(withVideo, variant.id) : withVideo;
+    });
+  };
+  const onPosition = (i: number, seconds: number) => patchVideo((v) => ({ ...v, segIndex: i, pos: Math.floor(seconds) }));
+
+  const confirmWatchedOnYouTube = () =>
+    api.update((p) =>
+      markDone({ ...p, video: { ...p.video, [variant.id]: { ended: segments.map((_, i) => i), segIndex: last, pos: null } } }, variant.id)
+    );
+
+  const choosePart = (i: number) => {
+    if (failed) setActive(i);
+    else playerRef.current?.playSegment(i);
+  };
+
+  const seg = segments[Math.min(active, last)];
 
   return (
     <div className="space-y-4">
-      <VideoFrame videoId={video.videoId} startSec={seg.startSec} endSec={seg.endSec} autoplay={autoplay} title={video.title} />
+      {failed ? (
+        <div className="space-y-3">
+          <p className="flex items-start gap-2 text-[11px] text-amber-300/90 bg-amber-500/5 border border-amber-500/15 rounded-xl px-3 py-2">
+            <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+            The video player could not start here. You can still watch below or on YouTube. We can't tell when you finish, so tell us when you have.
+          </p>
+          <VideoFrame videoId={video.videoId} startSec={seg.startSec} endSec={seg.endSec} autoplay={false} title={video.title} />
+          {!done && (
+            <button
+              onClick={confirmWatchedOnYouTube}
+              className="px-4 py-2.5 bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 rounded-xl font-display text-[11px] font-bold uppercase tracking-wider cursor-pointer"
+            >
+              I watched all the parts
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <div className="aspect-video rounded-2xl overflow-hidden bg-black border border-white/10">
+            <YouTubePlayer
+              ref={playerRef}
+              videoId={video.videoId}
+              segments={segments}
+              startSegment={startSeg}
+              startPos={startPos}
+              onSegmentStart={onSegmentStart}
+              onSegmentEnded={onSegmentEnded}
+              onPosition={onPosition}
+              onError={() => setFailed(true)}
+            />
+          </div>
+          <a
+            href={watchUrl(video.videoId, seg.startSec)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-[11px] text-gray-500 hover:text-purple-400 transition-colors"
+          >
+            Video not loading? Open it on YouTube <ExternalLink className="w-3 h-3" />
+          </a>
+        </div>
+      )}
 
       <div>
         <h3 className="font-display text-sm font-bold text-white">{video.title}</h3>
@@ -96,52 +181,46 @@ function VideoVariantView({ variant }: { variant: PathVariant }) {
       {showParts && (
         <div className="rounded-2xl bg-[#0b0f19] border border-white/10 p-4 space-y-2">
           <p className="text-[11px] text-gray-400 leading-relaxed">
-            Watch these parts, in order. Choose a part to play it; each one stops at its end.
+            Watch these parts in order. Each part plays to its end and the next one starts by itself. You can leave and come back; we remember where you stopped on this device.
           </p>
           {segments.map((s, i) => (
             <button
               key={i}
-              onClick={() => go(i)}
+              onClick={() => choosePart(i)}
               className={`w-full text-left flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border text-xs transition-all cursor-pointer ${
-                i === segIndex ? "bg-purple-600/15 border-purple-500/40 text-white" : "bg-white/[0.02] border-white/5 text-gray-400 hover:bg-white/5"
+                i === active ? "bg-purple-600/15 border-purple-500/40 text-white" : "bg-white/[0.02] border-white/5 text-gray-400 hover:bg-white/5"
               }`}
             >
               <span className="flex items-center gap-2 min-w-0">
                 <span className="font-mono text-[10px] text-gray-500">Part {i + 1}</span>
                 <span className="truncate">{s.label}</span>
+                {ended.includes(i) && <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
               </span>
               <span className="font-mono text-[10px] text-gray-500 shrink-0">
                 {mmss(s.startSec)}–{mmss(s.endSec)}
               </span>
             </button>
           ))}
-          {segIndex < segments.length - 1 && (
-            <button
-              onClick={() => go(segIndex + 1)}
-              className="mt-1 px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl font-display text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer"
-            >
-              Next part
-            </button>
-          )}
         </div>
       )}
     </div>
   );
 }
 
-function TaskVariantView({ variant }: { variant: PathVariant }) {
-  const [done, setDone] = useState<Set<number>>(new Set());
+function TaskVariantView({ variant, api }: { variant: PathVariant; api: ProgressApi }) {
   const [clipIndex, setClipIndex] = useState<number | null>(null);
   const steps = variant.steps || [];
   const clips = variant.guideClips || [];
   const clip = clipIndex !== null ? clips[clipIndex] : null;
+  const ticked = new Set(api.progress.tasks[variant.id] || []);
 
   const toggle = (i: number) =>
-    setDone((prev) => {
-      const next = new Set(prev);
-      if (next.has(i)) next.delete(i);
-      else next.add(i);
-      return next;
+    api.update((p) => {
+      const now = new Set(p.tasks[variant.id] || []);
+      if (now.has(i)) now.delete(i);
+      else now.add(i);
+      const withTask = { ...p, tasks: { ...p.tasks, [variant.id]: [...now].sort((a, b) => a - b) } };
+      return steps.length > 0 && now.size >= steps.length ? markDone(withTask, variant.id) : withTask;
     });
 
   return (
@@ -149,7 +228,7 @@ function TaskVariantView({ variant }: { variant: PathVariant }) {
       <div>
         <h3 className="font-display text-base font-bold text-white">{variant.title}</h3>
         <p className="text-xs text-gray-500 mt-1">
-          {done.size} of {steps.length} steps ticked. Ticking is only for you; it is not saved.
+          {ticked.size} of {steps.length} steps ticked. Tick every step to unlock the quiz. Your ticks are remembered on this device.
         </p>
       </div>
 
@@ -159,10 +238,10 @@ function TaskVariantView({ variant }: { variant: PathVariant }) {
             <button
               onClick={() => toggle(i)}
               className={`w-full text-left flex items-start gap-3 p-3.5 rounded-xl border transition-all cursor-pointer ${
-                done.has(i) ? "bg-emerald-500/5 border-emerald-500/20" : "bg-[#0b0f19] border-white/10 hover:bg-white/[0.04]"
+                ticked.has(i) ? "bg-emerald-500/5 border-emerald-500/20" : "bg-[#0b0f19] border-white/10 hover:bg-white/[0.04]"
               }`}
             >
-              <span className={`mt-0.5 w-5 h-5 shrink-0 rounded-md border flex items-center justify-center ${done.has(i) ? "bg-emerald-500 border-emerald-500 text-black" : "border-white/20 text-transparent"}`}>
+              <span className={`mt-0.5 w-5 h-5 shrink-0 rounded-md border flex items-center justify-center ${ticked.has(i) ? "bg-emerald-500 border-emerald-500 text-black" : "border-white/20 text-transparent"}`}>
                 <Check className="w-3.5 h-3.5 stroke-[3]" />
               </span>
               <span className="text-sm text-gray-300 leading-relaxed">
@@ -197,9 +276,57 @@ function TaskVariantView({ variant }: { variant: PathVariant }) {
   );
 }
 
+function QuizGate({ unlocked, hint, onOpen, opened }: { unlocked: boolean; hint: string; onOpen: () => void; opened: boolean }) {
+  return (
+    <div className={`rounded-2xl border p-5 space-y-3 ${unlocked ? "bg-emerald-500/5 border-emerald-500/20" : "bg-[#0b0f19] border-white/10"}`}>
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div className="flex items-center gap-3">
+          <span className={`w-9 h-9 rounded-xl flex items-center justify-center border ${unlocked ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300" : "bg-white/5 border-white/10 text-gray-500"}`}>
+            {unlocked ? <PartyPopper className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+          </span>
+          <div>
+            <p className="font-display text-sm font-bold text-white">{unlocked ? "Lesson finished" : "Quiz locked"}</p>
+            <p className="text-[11px] text-gray-500">{unlocked ? "You can take the quiz now." : hint}</p>
+          </div>
+        </div>
+        <button
+          disabled={!unlocked}
+          onClick={onOpen}
+          className="px-5 py-3 rounded-xl font-display text-xs font-bold uppercase tracking-wider transition-all bg-purple-600 hover:bg-purple-500 text-white shadow-lg shadow-purple-600/20 cursor-pointer disabled:bg-white/5 disabled:text-gray-600 disabled:shadow-none disabled:cursor-not-allowed"
+        >
+          Take the quiz
+        </button>
+      </div>
+      {opened && (
+        <p className="text-xs text-gray-400 leading-relaxed border-t border-white/5 pt-3">
+          The quiz is the next thing we are building, so there is nothing to answer yet. Your finished lesson is remembered on this device.
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function LessonPage({ lesson, learningStyle, onClose }: LessonPageProps) {
   const [variantId, setVariantId] = useState(lesson.variantId);
   const variant = lesson.variants.find((v) => v.id === variantId) || lesson.variants[0];
+
+  const [progress, setProgress] = useState<LessonProgress>(() => loadProgress(lesson.lessonId));
+  const [quizOpened, setQuizOpened] = useState(false);
+  const update = (fn: (p: LessonProgress) => LessonProgress) =>
+    setProgress((prev) => {
+      const next = fn(prev);
+      saveProgress(lesson.lessonId, next);
+      return next;
+    });
+  const api: ProgressApi = { progress, update };
+
+  // The quiz unlocks once any format of this lesson is finished
+  const variantIds = lesson.variants.map((v) => v.id);
+  const unlocked = progress.doneVariants.some((id) => variantIds.includes(id));
+  const gateHint =
+    variant.type === "video"
+      ? `Watch every part of the video to unlock it (${(progress.video[variant.id]?.ended || []).length} of ${(variant.segments || []).length} parts watched).`
+      : `Tick every step to unlock it (${(progress.tasks[variant.id] || []).length} of ${(variant.steps || []).length} done).`;
   const styleName = STYLE_NAME[learningStyle] || learningStyle;
   const styleComingSoon = lesson.formatComingSoon.includes(learningStyle);
 
@@ -258,10 +385,12 @@ export default function LessonPage({ lesson, learningStyle, onClose }: LessonPag
           </div>
 
           {variant.type === "video" && variant.video ? (
-            <VideoVariantView key={variant.id} variant={variant} />
+            <VideoVariantView key={variant.id} variant={variant} api={api} />
           ) : (
-            <TaskVariantView key={variant.id} variant={variant} />
+            <TaskVariantView key={variant.id} variant={variant} api={api} />
           )}
+
+          <QuizGate unlocked={unlocked} hint={gateHint} opened={quizOpened} onOpen={() => setQuizOpened(true)} />
         </section>
 
         <aside className="space-y-5">

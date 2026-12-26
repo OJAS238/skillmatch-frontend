@@ -356,9 +356,6 @@ export default function Assessment({ onComplete }: AssessmentProps) {
               <p className="text-[10px] text-gray-500 uppercase tracking-widest font-bold">LEVEL {userLevel} {userStats?.rank ?? "NOVICE"}</p>
             </div>
           </div>
-          <button className="w-full py-2.5 bg-purple-600 hover:bg-purple-500 text-white font-display text-xs font-bold rounded-xl transition-all active:scale-95 cursor-pointer shadow-lg shadow-purple-600/10">
-            Upgrade to Pro
-          </button>
         </div>
       </aside>
 
@@ -559,11 +556,3 @@ export default function Assessment({ onComplete }: AssessmentProps) {
     </div>
   );
 }
-
-
-
-
-
-
-
-

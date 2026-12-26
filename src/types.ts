@@ -62,6 +62,12 @@ export interface PathLesson {
   formatComingSoon: string[];
 }
 
+export interface PathUpcomingNode {
+  id: string;
+  title: string;
+  description?: string | null;
+}
+
 /** True when a lesson from the saved path has everything the screens need (paths saved before Day 11 do not). */
 export function isUsableLesson(l: any): l is PathLesson {
   return (

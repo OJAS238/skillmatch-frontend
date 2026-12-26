@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { API_BASE_URL } from "../config";
 import { isUsableLesson } from "../types";
-import type { PathLesson } from "../types";
+import type { PathLesson, PathUpcomingNode } from "../types";
+import { getCommitmentLabel, getGoalLabel, getLevelLabel, getStyleLabel } from "../utils/labels";
 import {
   LayoutDashboard,
   Network,
@@ -46,6 +47,7 @@ interface Node {
   estimatedTime?: string;
   lessons: number;
   lessonList: PathLesson[];
+  comingSoon?: boolean;
   xp: number;
   status: "completed" | "active" | "locked";
   percentage?: number;
@@ -127,7 +129,6 @@ export default function Dashboard({
   // XP thresholds simply climb in increments of 1000 for the progress bar
   const xpForNextLevel = userStats ? (Math.floor(userStats.xp / 1000) + 1) * 1000 : 1000;
   const xpProgressPercent = userStats ? Math.min(100, Math.round((userStats.xp / xpForNextLevel) * 100)) : 0;
-  const practiceHours = userStats ? (userStats.focusTime / 60).toFixed(1) : "0.0";
   const userLevel = userStats ? Math.floor(userStats.xp / 500) + 1 : 1;
 
   // =================================================================
@@ -191,14 +192,40 @@ export default function Dashboard({
     n.estimatedTime = `${n.lessonList.reduce((sum, l) => sum + l.durationMin, 0)} mins`;
   });
 
+  // Nodes the catalog plans but has no reviewed lessons for yet. They cannot be opened.
+  const upcoming: PathUpcomingNode[] = nodes.length > 0 && Array.isArray(curriculum?.upcomingNodes) ? curriculum.upcomingNodes : [];
+  for (const u of upcoming) {
+    nodes.push({
+      id: u.id,
+      title: u.title,
+      description: u.description || "",
+      estimatedTime: "",
+      lessons: 0,
+      lessonList: [],
+      comingSoon: true,
+      xp: 0,
+      status: "locked",
+      positionClass: positions[nodes.length % positions.length],
+      labelPositionClass: ""
+    });
+  }
+
   // Opens the first lesson of a node in the lesson page
   const openNode = (node: Node) => {
     if (node.lessonList[0]) onOpenLesson?.(node.lessonList[0]);
   };
 
+  // Facts for the "Why this path" panel. Everything here comes from the saved path or the learner's own answers.
+  const answers = selectedAnswers || {};
+  const skippedLessons: { lessonId: string; title: string; reason: string }[] = Array.isArray(curriculum?.skipped) ? curriculum.skipped : [];
+  const dailyMin: number | undefined = curriculum?.pacing?.dailyBudgetMin;
+  const estDays: number | undefined = curriculum?.pacing?.estimatedDays;
+  const reasonsFromAi = curriculum?.plan?.source === "ai";
+
   const nextActiveNode = nodes.find((n) => n.status === "active") || nodes[nodes.length - 1];
-  const completedNodeCount = nodes.filter((n) => n.status === "completed").length;
-  const pathProgressPercent = nodes.length > 0 ? Math.round((completedNodeCount / nodes.length) * 100) : 0;
+  const realNodes = nodes.filter((n) => !n.comingSoon);
+  const completedNodeCount = realNodes.filter((n) => n.status === "completed").length;
+  const pathProgressPercent = realNodes.length > 0 ? Math.round((completedNodeCount / realNodes.length) * 100) : 0;
   const progressLabel =
     pathProgressPercent >= 80 ? "Nearly There" :
     pathProgressPercent >= 50 ? "Great Progress" :
@@ -266,12 +293,9 @@ export default function Dashboard({
             className="w-10 h-10 rounded-full border-2 border-[#00f1ab]/50 overflow-hidden bg-[#0d1527] transition-all hover:scale-110 shrink-0 shadow-lg cursor-pointer"
             aria-label="View profile"
           >
-            <img
-              className="w-full h-full object-cover"
-              alt="Alex Rivers Avatar"
-              src="https://lh3.googleusercontent.com/aida-public/AB6AXuCVjrMSkVlI8NwRbGv7uDRlSMrfJXT0seWwo-MY9fLOmTaP_TqO0AZKJEipd7_QC91r2SFodHEiYVoQsC5fNJay5EPfpwyxNu60aakMARgotidlNkkAwjuQC48lemCT-WRHqQ5q14ISkt7FRmmywkOYMmXEyp0TvQSwu7caTDu8Om1ZdsC_WO6Qyf3vWr_jBySG0gbe4yuXG6u9P2YbjOmzPq2doNN6-gfXt9SzKIEOP-ANhckoyHL_JLx3wDliX6PpsGncKqsKyA"
-              referrerPolicy="no-referrer"
-            />
+            <span className="w-full h-full flex items-center justify-center font-display text-sm font-bold text-white bg-gradient-to-tr from-purple-500 to-pink-500">
+              {(userName || "?").trim().charAt(0).toUpperCase()}
+            </span>
           </button>
 
         </div>
@@ -346,7 +370,7 @@ export default function Dashboard({
             </button>
           </nav>
 
-          {/* Level up Pro promo block */}
+          {/* Current level + retake */}
           <div className="mt-auto p-5 rounded-2xl bg-[#111827]/80 border border-white/5 relative overflow-hidden group">
             <h4 className="font-display text-xs text-purple-400 uppercase tracking-widest font-bold mb-1">
               Current Level
@@ -361,9 +385,6 @@ export default function Dashboard({
                 Retake Assessment
               </button>
             )}
-            <button className="w-full py-2.5 bg-purple-600 hover:bg-purple-500 text-white font-display text-xs font-bold rounded-xl transition-all active:scale-95 cursor-pointer shadow-lg shadow-purple-600/10">
-              Upgrade to Pro
-            </button>
           </div>
         </aside>
 
@@ -406,7 +427,16 @@ export default function Dashboard({
                       </h1>
 
                       <p className="text-sm md:text-base text-gray-300 leading-relaxed">
-                        Your tactile layout precision and responsive visual rhythm are soaring! You are currently mastering the <strong className="text-[#00f1ab]">{curriculum?.topic || "AI Generated"} Pathway</strong> built for your <strong className="text-purple-400">{learningStyleLabel}</strong> style.
+                        {pathLessons.length > 0 ? (
+                          <>
+                            Your <strong className="text-[#00f1ab]">{curriculum?.topic} path</strong> has{" "}
+                            <strong className="text-white">{pathLessons.length} {pathLessons.length === 1 ? "lesson" : "lessons"}</strong>
+                            {estDays && dailyMin ? <>, about <strong className="text-white">{estDays} {estDays === 1 ? "day" : "days"}</strong> at {dailyMin} minutes a day</> : null}
+                            , matched to your <strong className="text-purple-400">{learningStyleLabel}</strong> style.
+                          </>
+                        ) : (
+                          "Take the assessment to get a learning path built from your answers."
+                        )}
                       </p>
 
                       <div className="pt-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
@@ -480,37 +510,9 @@ export default function Dashboard({
                 </section>
 
                 {/* Analytics Metrics Grid */}
-                <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
 
-                  {/* Card 1: Total Practice Time */}
-                  <div className="p-6 rounded-3xl bg-[#0f172a]/50 border border-white/5 flex flex-col justify-between hover:border-purple-500/20 transition-all duration-300 shadow-xl group">
-                    <div className="flex justify-between items-start mb-4">
-                      <div className="p-2.5 rounded-xl bg-purple-500/10 text-purple-400 border border-purple-500/20">
-                        <Clock className="w-5 h-5" />
-                      </div>
-                      <span className="text-[10px] text-emerald-400 font-mono font-bold bg-emerald-500/5 px-2 py-0.5 rounded border border-emerald-500/10">
-                        +12% THIS WEEK
-                      </span>
-                    </div>
-
-                    <div className="space-y-1">
-                      <span className="text-xs text-gray-400 font-medium block">Total Practice Time</span>
-                      <h3 className="font-display text-3xl font-black text-white">{practiceHours} hrs</h3>
-                    </div>
-
-                    {/* Clean mock mini bar chart tracker */}
-                    <div className="mt-5 space-y-1.5">
-                      <div className="flex justify-between text-[9px] text-gray-500 font-bold uppercase">
-                        <span>Weekly Streak</span>
-                        <span>Goal Met</span>
-                      </div>
-                      <div className="h-2 w-full bg-[#121c38] rounded-full overflow-hidden relative">
-                        <div className="h-full bg-purple-500 rounded-full w-4/5"></div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Card 2: Path Progress (replaces a fabricated 'Concept Accuracy' score — there's no quiz-scoring data to back that metric) */}
+                  {/* Path Progress */}
                   <div className="p-6 rounded-3xl bg-[#0f172a]/50 border border-white/5 flex flex-col justify-between hover:border-[#00f1ab]/20 transition-all duration-300 shadow-xl group">
                     <div className="flex justify-between items-start mb-4">
                       <div className="p-2.5 rounded-xl bg-emerald-500/10 text-[#00f1ab] border border-emerald-500/20">
@@ -544,7 +546,7 @@ export default function Dashboard({
                     </div>
 
                     <p className="text-[10px] text-gray-500 mt-5 leading-relaxed font-medium">
-                      You've completed {completedNodeCount} of {nodes.length} modules in your current path.
+                      You've completed {completedNodeCount} of {realNodes.length} {realNodes.length === 1 ? "node" : "nodes"} in your current path.
                     </p>
                   </div>
 
@@ -590,83 +592,79 @@ export default function Dashboard({
 
                 </section>
 
-                {/* AI Insights & Recommendations Panel */}
+                {/* Why this path */}
+                {pathLessons.length > 0 && (
                 <section className="p-6 md:p-8 rounded-3xl bg-[#0f172a]/50 border border-purple-500/15 shadow-xl space-y-6">
 
                   <div className="flex items-center gap-3 border-b border-white/5 pb-4">
                     <div className="p-2 bg-purple-500/10 text-purple-400 rounded-xl border border-purple-500/20">
-                      <Brain className="w-5 h-5 animate-pulse" />
+                      <Brain className="w-5 h-5" />
                     </div>
                     <div>
-                      <h2 className="font-display text-lg font-extrabold text-white">
-                        AI Insights & Personalized Recommendations
-                      </h2>
+                      <h2 className="font-display text-lg font-extrabold text-white">Why this path</h2>
                       <p className="text-xs text-gray-500">
-                        Synthesized recommendations generated dynamically based on your curriculum telemetry.
+                        Built from your answers and the lessons our team has reviewed.
                       </p>
                     </div>
                   </div>
 
-                  {/* Recommended list items */}
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-
-                    {/* Item 1 */}
-                    <div className="p-5 rounded-2xl bg-[#050b18] border border-purple-500/20 hover:border-purple-500/40 transition-all flex flex-col justify-between">
-                      <div className="space-y-3">
-                        <div className="flex justify-between items-center">
-                          <span className="px-2.5 py-1 rounded bg-purple-500/10 text-purple-400 border border-purple-500/15 text-[9px] font-bold uppercase tracking-wider">
-                            Next Logical Step
-                          </span>
-                          <span className="text-[10px] text-emerald-400 italic font-medium">98% Match Rate</span>
-                        </div>
-
-                        <h4 className="font-display text-base font-black text-white">
-                          Advanced CSS Grid
-                        </h4>
-
-                        <p className="text-xs text-gray-400 leading-relaxed">
-                          Based on your recent Flexbox spacing mastery, you're ready to tackle complex 2D responsive grids and implicit row track heights.
-                        </p>
-                      </div>
-
-                      <div className="pt-4 flex items-center justify-between border-t border-white/5 mt-4 text-[10px] text-gray-500">
-                        <span className="font-semibold">420 peers started this today</span>
-                        <span className="text-purple-400 font-bold hover:underline cursor-pointer" onClick={() => handleNav("roadmap")}>
-                          Start Module &rarr;
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Item 2 */}
-                    <div className="p-5 rounded-2xl bg-[#050b18] border border-white/5 hover:border-purple-500/20 transition-all flex flex-col justify-between">
-                      <div className="space-y-3">
-                        <div className="flex justify-between items-center">
-                          <span className="px-2.5 py-1 rounded bg-orange-500/10 text-orange-400 border border-orange-500/15 text-[9px] font-bold uppercase tracking-wider">
-                            Skill Gap Identified
-                          </span>
-                          <span className="text-[10px] text-orange-400 italic font-medium">High Priority</span>
-                        </div>
-
-                        <h4 className="font-display text-base font-black text-white">
-                          Typography Systems
-                        </h4>
-
-                        <p className="text-xs text-gray-400 leading-relaxed">
-                          Strengthen your UI visual balance! Mastering typography scale hierarchies and vertical line spacing will boost your portfolio test rating by up to 20%.
-                        </p>
-                      </div>
-
-                      <div className="pt-4 flex items-center justify-between border-t border-white/5 mt-4 text-[10px] text-gray-500">
-                        <span className="font-semibold">Est. 15 minutes review</span>
-                        <span className="text-purple-400 font-bold hover:underline cursor-pointer" onClick={() => handleNav("roadmap")}>
-                          Review Now &rarr;
-                        </span>
-                      </div>
-                    </div>
-
+                  {/* The learner's own answers */}
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      ["Level", getLevelLabel(answers.level)],
+                      ["Goal", getGoalLabel(answers.primary_goal)],
+                      ["Time", getCommitmentLabel(answers.commitment)],
+                      ["Format", getStyleLabel(answers.learning_style)],
+                    ].map(([k, v]) => (
+                      <span key={k} className="px-3 py-1.5 rounded-lg bg-white/[0.04] border border-white/10 text-[11px] text-gray-300">
+                        <span className="text-gray-500">{k}: </span>{v}
+                      </span>
+                    ))}
                   </div>
 
+                  <p className="text-sm text-gray-300 leading-relaxed">
+                    That gives you {pathLessons.length} {pathLessons.length === 1 ? "lesson" : "lessons"}
+                    {estDays && dailyMin ? `, about ${estDays} ${estDays === 1 ? "day" : "days"} at ${dailyMin} minutes a day` : ""}.
+                    {curriculum?.levelNote ? ` ${curriculum.levelNote}` : ""}
+                  </p>
+
+                  {/* One reason per lesson */}
+                  <ol className="space-y-3">
+                    {pathLessons.map((l) => (
+                      <li key={l.lessonId} className="flex items-start gap-3 p-4 rounded-2xl bg-[#050b18] border border-white/5">
+                        <span className="w-7 h-7 shrink-0 rounded-lg bg-purple-500/10 text-purple-400 text-xs font-bold flex items-center justify-center">{l.order}</span>
+                        <div className="min-w-0">
+                          <h4 className="font-display text-sm font-bold text-white">{l.title}</h4>
+                          <p className="text-xs text-gray-400 leading-relaxed mt-1">{l.reason}</p>
+                          {!l.formatMatched && (
+                            <p className="text-[10px] text-amber-400/90 mt-1.5">We don't have a {getStyleLabel(answers.learning_style)} version of this lesson yet, so you get the closest one.</p>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+
+                  {skippedLessons.length > 0 && (
+                    <div className="space-y-2">
+                      <h3 className="font-display text-[10px] text-gray-500 uppercase tracking-widest font-bold">Left out for you</h3>
+                      <ul className="space-y-1.5">
+                        {skippedLessons.map((l) => (
+                          <li key={l.lessonId} className="text-xs text-gray-400">
+                            <span className="text-gray-300 font-semibold">{l.title}.</span> {l.reason}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  <p className="text-[11px] text-gray-500 leading-relaxed border-t border-white/5 pt-4">
+                    {reasonsFromAi
+                      ? "The reasons above were written by an AI from your answers. It can only reorder and explain lessons from our reviewed list; it cannot add lessons or videos."
+                      : "These reasons are standard text because the AI was not available when your path was made. Retake the assessment to try again."}
+                  </p>
+
                 </section>
+                )}
 
               </div>
 
@@ -809,7 +807,7 @@ export default function Dashboard({
                                   {node.title}
                                 </h5>
                                 <p className="text-[9px] text-gray-600 font-medium">
-                                  {node.lessons} {node.lessons === 1 ? "Lesson" : "Lessons"} • {node.estimatedTime}
+                                  {node.comingSoon ? "Coming soon" : `${node.lessons} ${node.lessons === 1 ? "Lesson" : "Lessons"} • ${node.estimatedTime}`}
                                 </p>
                               </div>
                             )}
@@ -868,17 +866,20 @@ export default function Dashboard({
                     ? "Completed"
                     : selectedNode.status === "active"
                       ? "Current goal"
-                      : "Locked"}
+                      : selectedNode.comingSoon ? "Coming soon" : "Locked"}
                 </span>
               </div>
             </div>
 
             <p className="text-xs text-gray-400 leading-relaxed mb-4">
-              {selectedNode.status === "locked"
-                ? "Finish the node before this one to unlock it."
-                : selectedNode.description || "Open a lesson to begin."}
+              {selectedNode.comingSoon
+                ? "Coming soon. We are still choosing and checking the lessons for this topic, so it can't be opened yet."
+                : selectedNode.status === "locked"
+                  ? "Finish the node before this one to unlock it."
+                  : selectedNode.description || "Open a lesson to begin."}
             </p>
 
+            {!selectedNode.comingSoon && (
             <div className="grid grid-cols-2 gap-3 mb-4 bg-[#030712] p-4 rounded-2xl border border-white/5">
               <div>
                 <span className="text-[9px] text-gray-500 block uppercase font-bold">Lessons</span>
@@ -889,8 +890,9 @@ export default function Dashboard({
                 <span className="text-xs text-purple-400 font-bold">{selectedNode.estimatedTime}</span>
               </div>
             </div>
+            )}
 
-            <ul className="space-y-2 mb-6 max-h-64 overflow-y-auto pr-1">
+            <ul className={`space-y-2 max-h-64 overflow-y-auto pr-1 ${selectedNode.comingSoon ? "" : "mb-6"}`}>
               {selectedNode.lessonList.map((l) => {
                 const v = l.variants.find((x) => x.id === l.variantId) || l.variants[0];
                 const locked = selectedNode.status === "locked";
@@ -985,14 +987,3 @@ export default function Dashboard({
     </div>
   );
 }
-
-
-
-
-
-
-
-
-
-
-
