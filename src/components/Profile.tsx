@@ -254,7 +254,7 @@ export default function Profile({
             </button>
           </nav>
 
-          {/* Level up Pro promo block */}
+          {/* Current level + retake */}
           <div className="mt-auto p-5 rounded-2xl bg-[#111827]/80 border border-white/5 relative overflow-hidden">
             <h4 className="font-display text-xs text-purple-400 uppercase tracking-widest font-bold mb-1">
               Current Level
@@ -269,9 +269,6 @@ export default function Profile({
                 Retake Assessment
               </button>
             )}
-            <button className="w-full py-2.5 bg-purple-600 hover:bg-purple-500 text-white font-display text-xs font-bold rounded-xl transition-all active:scale-95 cursor-pointer shadow-lg shadow-purple-600/10">
-              Upgrade to Pro
-            </button>
           </div>
         </aside>
 
@@ -396,12 +393,6 @@ export default function Profile({
                         <h3 className="font-display text-lg font-black text-white">
                           AI Learner Profile
                         </h3>
-                        <div className="flex items-center gap-1.5 mt-0.5">
-                          <span className="inline-block w-2 h-2 rounded-full bg-[#00f1ab] shadow-[0_0_8px_rgba(0,241,171,0.5)]"></span>
-                          <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">
-                            Mastery Optimized
-                          </span>
-                        </div>
                       </div>
                     </div>
                   </div>
@@ -421,30 +412,8 @@ export default function Profile({
                   </div>
 
                   {/* Metrics Row: completion bar alongside milestones circular gauge */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-6">
+                  <div className="grid grid-cols-1 gap-5 mt-6">
                     
-                    {/* Platform Completion */}
-                    <div className="p-5 rounded-2xl bg-[#050b18]/50 border border-white/5 flex flex-col justify-between">
-                      <div className="flex justify-between items-center mb-3">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                          Platform Completion
-                        </span>
-                        <span className="text-sm font-mono font-black text-purple-400">68%</span>
-                      </div>
-                      <div className="h-3 w-full bg-[#121c38] rounded-full overflow-hidden relative">
-                        <div
-                          className="h-full bg-gradient-to-r from-purple-500 to-[#00f1ab] rounded-full relative"
-                          style={{ width: "68%" }}
-                        >
-                          {/* Animated progress overlay effect */}
-                          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent animate-[shimmer_2s_infinite] bg-[length:200%_100%]"></div>
-                        </div>
-                      </div>
-                      <p className="text-[10px] text-gray-500 mt-3 font-medium">
-                        Approx. 42 hours remaining until Architect Mastery status is unlocked.
-                      </p>
-                    </div>
-
                     {/* Milestones gauge */}
                     <div className="p-5 rounded-2xl bg-[#050b18]/50 border border-white/5 flex items-center gap-4">
                       <div className="relative w-14 h-14 shrink-0 flex items-center justify-center">
@@ -516,94 +485,6 @@ export default function Profile({
 
                 </div>
 
-                {/* Bottom Chart: Placeholder mock section container for Live Cognitive Load Tracking */}
-                <div className="p-6 rounded-3xl bg-[#0f172a]/50 border border-white/5 shadow-xl">
-                  <div className="flex justify-between items-center mb-6">
-                    <h4 className="font-display text-xs text-white uppercase tracking-wider font-bold flex items-center gap-2">
-                      <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#00f1ab] animate-pulse"></span>
-                      Live Cognitive Load Tracking
-                    </h4>
-                    <span className="text-[9px] text-purple-400 font-bold uppercase tracking-widest bg-purple-500/10 px-2 py-0.5 rounded border border-purple-500/25">
-                      ACTIVE STATE
-                    </span>
-                  </div>
-
-                  {/* Custom beautifully styled load bars */}
-                  <div className="h-40 flex items-end justify-between gap-3 px-2">
-                    
-                    {/* Monday */}
-                    <div className="flex-grow flex flex-col items-center gap-2 group h-full justify-end">
-                      <div className="w-full bg-purple-500/20 group-hover:bg-purple-500/40 rounded-t-lg transition-all duration-300 relative" style={{ height: "40%" }}>
-                        <div className="absolute -top-7 left-1/2 -translate-x-1/2 bg-slate-900 border border-white/10 text-[9px] text-white px-1.5 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity font-mono font-bold whitespace-nowrap">
-                          Low
-                        </div>
-                      </div>
-                      <span className="text-[10px] text-gray-500 font-bold uppercase">M</span>
-                    </div>
-
-                    {/* Tuesday */}
-                    <div className="flex-grow flex flex-col items-center gap-2 group h-full justify-end">
-                      <div className="w-full bg-purple-500/30 group-hover:bg-purple-500/50 rounded-t-lg transition-all duration-300 relative" style={{ height: "65%" }}>
-                        <div className="absolute -top-7 left-1/2 -translate-x-1/2 bg-slate-900 border border-white/10 text-[9px] text-white px-1.5 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity font-mono font-bold whitespace-nowrap">
-                          Mod
-                        </div>
-                      </div>
-                      <span className="text-[10px] text-gray-500 font-bold uppercase">T</span>
-                    </div>
-
-                    {/* Wednesday */}
-                    <div className="flex-grow flex flex-col items-center gap-2 group h-full justify-end">
-                      <div className="w-full bg-purple-500/40 group-hover:bg-purple-500/60 rounded-t-lg transition-all duration-300 relative" style={{ height: "85%" }}>
-                        <div className="absolute -top-7 left-1/2 -translate-x-1/2 bg-slate-900 border border-white/10 text-[9px] text-white px-1.5 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity font-mono font-bold whitespace-nowrap">
-                          High
-                        </div>
-                      </div>
-                      <span className="text-[10px] text-gray-500 font-bold uppercase">W</span>
-                    </div>
-
-                    {/* Thursday */}
-                    <div className="flex-grow flex flex-col items-center gap-2 group h-full justify-end">
-                      <div className="w-full bg-[#00f1ab]/50 group-hover:bg-[#00f1ab]/70 rounded-t-lg transition-all duration-300 relative shadow-[0_0_15px_rgba(0,241,171,0.2)]" style={{ height: "95%" }}>
-                        <div className="absolute -top-7 left-1/2 -translate-x-1/2 bg-slate-900 border border-white/10 text-[9px] text-white px-1.5 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity font-mono font-bold whitespace-nowrap">
-                          Peak
-                        </div>
-                      </div>
-                      <span className="text-[10px] text-gray-400 font-bold uppercase">T</span>
-                    </div>
-
-                    {/* Friday */}
-                    <div className="flex-grow flex flex-col items-center gap-2 group h-full justify-end">
-                      <div className="w-full bg-purple-500/30 group-hover:bg-purple-500/50 rounded-t-lg transition-all duration-300 relative" style={{ height: "50%" }}>
-                        <div className="absolute -top-7 left-1/2 -translate-x-1/2 bg-slate-900 border border-white/10 text-[9px] text-white px-1.5 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity font-mono font-bold whitespace-nowrap">
-                          Mod
-                        </div>
-                      </div>
-                      <span className="text-[10px] text-gray-500 font-bold uppercase">F</span>
-                    </div>
-
-                    {/* Saturday */}
-                    <div className="flex-grow flex flex-col items-center gap-2 group h-full justify-end">
-                      <div className="w-full bg-purple-500/15 group-hover:bg-purple-500/30 rounded-t-lg transition-all duration-300 relative" style={{ height: "20%" }}>
-                        <div className="absolute -top-7 left-1/2 -translate-x-1/2 bg-slate-900 border border-white/10 text-[9px] text-white px-1.5 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity font-mono font-bold whitespace-nowrap">
-                          Low
-                        </div>
-                      </div>
-                      <span className="text-[10px] text-gray-500 font-bold uppercase">S</span>
-                    </div>
-
-                    {/* Sunday */}
-                    <div className="flex-grow flex flex-col items-center gap-2 group h-full justify-end">
-                      <div className="w-full bg-purple-500/20 group-hover:bg-purple-500/40 rounded-t-lg transition-all duration-300 relative" style={{ height: "35%" }}>
-                        <div className="absolute -top-7 left-1/2 -translate-x-1/2 bg-slate-900 border border-white/10 text-[9px] text-white px-1.5 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity font-mono font-bold whitespace-nowrap">
-                          Low
-                        </div>
-                      </div>
-                      <span className="text-[10px] text-gray-500 font-bold uppercase">S</span>
-                    </div>
-
-                  </div>
-                </div>
-
               </div>
 
             </div>
@@ -651,6 +532,3 @@ export default function Profile({
     </div>
   );
 }
-
-
-

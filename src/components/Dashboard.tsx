@@ -1,5 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { API_BASE_URL } from "../config";
+import { isUsableLesson } from "../types";
+import type { PathLesson, PathUpcomingNode } from "../types";
+import { getCommitmentLabel, getGoalLabel, getLevelLabel, getStyleLabel } from "../utils/labels";
 import {
   LayoutDashboard,
   Network,
@@ -31,7 +34,7 @@ import {
 
 interface DashboardProps {
   onNavigate: (tab: string) => void;
-  onStartLesson?: (lessonNode: { title: string; description?: string; xp?: number; topic?: string; learningStyle?: string }) => void;
+  onOpenLesson?: (lesson: PathLesson) => void;
   onRestart?: () => void;
   selectedAnswers?: Record<string, string> | null;
   activeTab?: string;
@@ -43,6 +46,8 @@ interface Node {
   description?: string;
   estimatedTime?: string;
   lessons: number;
+  lessonList: PathLesson[];
+  comingSoon?: boolean;
   xp: number;
   status: "completed" | "active" | "locked";
   percentage?: number;
@@ -52,7 +57,7 @@ interface Node {
 
 export default function Dashboard({
   onNavigate,
-  onStartLesson,
+  onOpenLesson,
   onRestart,
   selectedAnswers,
   activeTab = "Dashboard"
@@ -124,7 +129,6 @@ export default function Dashboard({
   // XP thresholds simply climb in increments of 1000 for the progress bar
   const xpForNextLevel = userStats ? (Math.floor(userStats.xp / 1000) + 1) * 1000 : 1000;
   const xpProgressPercent = userStats ? Math.min(100, Math.round((userStats.xp / xpForNextLevel) * 100)) : 0;
-  const practiceHours = userStats ? (userStats.focusTime / 60).toFixed(1) : "0.0";
   const userLevel = userStats ? Math.floor(userStats.xp / 500) + 1 : 1;
 
   // =================================================================
@@ -147,42 +151,81 @@ export default function Dashboard({
         ? "Aural Listener"
         : "Kinesthetic Builder";
 
-  // Skill Tree Winding Roadmap Nodes Definition
-  const nodes: Node[] = curriculum?.modules?.map((mod: any, idx: number) => {
-    // Standard positional layout classes to keep the winding zig-zag roadmap look
-    const positions = [
-      "top-0 left-1/2 -translate-x-1/2",
-      "top-[300px] left-1/2 -translate-x-1/2 md:left-[calc(50%-180px)]",
-      "top-[600px] left-1/2 -translate-x-1/2 md:left-[calc(50%+180px)]",
-      "top-[900px] left-1/2 -translate-x-1/2 md:left-[calc(50%-150px)]",
-      "top-[1200px] left-1/2 -translate-x-1/2 md:left-[calc(50%+150px)]",
-      "top-[1500px] left-1/2 -translate-x-1/2"
-    ];
-
-    const realProgress = userStats?.nodesVisited ?? 0;
-
-    return {
-      id: mod._id || `node-${idx + 1}`,
-      title: mod.title || mod.name,
-      description: mod.description || "",
-      estimatedTime: mod.estimatedTime || "25 mins",
-      lessons: mod.lessonsCount || mod.lessons?.length || 5,
-      xp: mod.xp || mod.xpReward || (idx * 100 + 150),
-      status: idx < realProgress ? "completed" : idx === realProgress ? "active" : "locked",
-      positionClass: positions[idx % positions.length]
-    };
-  }) || [
-      // Fallback static nodes in case the backend server isn't running during judging
-      { id: "node-1", title: "Color Theory & Harmonies", description: "Understand how color relationships create visual harmony in interfaces.", estimatedTime: "20 mins", lessons: 6, xp: 150, status: "completed", positionClass: "top-0 left-1/2 -translate-x-1/2" },
-      { id: "node-2", title: "Typography 101 & Layouts", description: "Learn how type hierarchy and layout structure guide the reader's eye.", estimatedTime: "25 mins", lessons: 8, xp: 200, status: "completed", positionClass: "top-[300px] left-1/2 -translate-x-1/2 md:left-[calc(50%-180px)]" },
-      { id: "node-3", title: "UI Fundamentals Theory", description: "Cover the core principles behind clean, usable interface design.", estimatedTime: "30 mins", lessons: 12, xp: 450, status: "active", positionClass: "top-[600px] left-1/2 -translate-x-1/2 md:left-[calc(50%+180px)]" }
-    
-
+  // Skill tree nodes come from the saved path: lessons are grouped by their catalog node,
+  // so every count shown is a real count. (Completion status arrives with Days 18-20.)
+  const positions = [
+    "top-0 left-1/2 -translate-x-1/2",
+    "top-[300px] left-1/2 -translate-x-1/2 md:left-[calc(50%-180px)]",
+    "top-[600px] left-1/2 -translate-x-1/2 md:left-[calc(50%+180px)]",
+    "top-[900px] left-1/2 -translate-x-1/2 md:left-[calc(50%-150px)]",
+    "top-[1200px] left-1/2 -translate-x-1/2 md:left-[calc(50%+150px)]",
+    "top-[1500px] left-1/2 -translate-x-1/2"
   ];
+  const pathLessons: PathLesson[] = Array.isArray(curriculum?.lessons) ? curriculum.lessons.filter(isUsableLesson) : [];
+  // A path saved before the catalog (or before lesson details were added) has no usable lessons; the learner should regenerate it.
+  const isOldPath = !!curriculum && pathLessons.length === 0;
+
+  const nodes: Node[] = [];
+  for (const lesson of pathLessons) {
+    let node = nodes.find((n) => n.id === lesson.nodeId);
+    if (!node) {
+      const idx = nodes.length;
+      node = {
+        id: lesson.nodeId,
+        title: lesson.nodeTitle,
+        description: curriculum?.milestones?.[idx]?.description || "",
+        estimatedTime: "",
+        lessons: 0,
+        lessonList: [],
+        xp: 0,
+        status: idx === 0 ? "active" : "locked",
+        positionClass: positions[idx % positions.length],
+        labelPositionClass: ""
+      };
+      nodes.push(node);
+    }
+    node.lessonList.push(lesson);
+    node.lessons += 1;
+    node.xp += lesson.xp;
+  }
+  nodes.forEach((n) => {
+    n.estimatedTime = `${n.lessonList.reduce((sum, l) => sum + l.durationMin, 0)} mins`;
+  });
+
+  // Nodes the catalog plans but has no reviewed lessons for yet. They cannot be opened.
+  const upcoming: PathUpcomingNode[] = nodes.length > 0 && Array.isArray(curriculum?.upcomingNodes) ? curriculum.upcomingNodes : [];
+  for (const u of upcoming) {
+    nodes.push({
+      id: u.id,
+      title: u.title,
+      description: u.description || "",
+      estimatedTime: "",
+      lessons: 0,
+      lessonList: [],
+      comingSoon: true,
+      xp: 0,
+      status: "locked",
+      positionClass: positions[nodes.length % positions.length],
+      labelPositionClass: ""
+    });
+  }
+
+  // Opens the first lesson of a node in the lesson page
+  const openNode = (node: Node) => {
+    if (node.lessonList[0]) onOpenLesson?.(node.lessonList[0]);
+  };
+
+  // Facts for the "Why this path" panel. Everything here comes from the saved path or the learner's own answers.
+  const answers = selectedAnswers || {};
+  const skippedLessons: { lessonId: string; title: string; reason: string }[] = Array.isArray(curriculum?.skipped) ? curriculum.skipped : [];
+  const dailyMin: number | undefined = curriculum?.pacing?.dailyBudgetMin;
+  const estDays: number | undefined = curriculum?.pacing?.estimatedDays;
+  const reasonsFromAi = curriculum?.plan?.source === "ai";
 
   const nextActiveNode = nodes.find((n) => n.status === "active") || nodes[nodes.length - 1];
-  const completedNodeCount = nodes.filter((n) => n.status === "completed").length;
-  const pathProgressPercent = nodes.length > 0 ? Math.round((completedNodeCount / nodes.length) * 100) : 0;
+  const realNodes = nodes.filter((n) => !n.comingSoon);
+  const completedNodeCount = realNodes.filter((n) => n.status === "completed").length;
+  const pathProgressPercent = realNodes.length > 0 ? Math.round((completedNodeCount / realNodes.length) * 100) : 0;
   const progressLabel =
     pathProgressPercent >= 80 ? "Nearly There" :
     pathProgressPercent >= 50 ? "Great Progress" :
@@ -250,12 +293,9 @@ export default function Dashboard({
             className="w-10 h-10 rounded-full border-2 border-[#00f1ab]/50 overflow-hidden bg-[#0d1527] transition-all hover:scale-110 shrink-0 shadow-lg cursor-pointer"
             aria-label="View profile"
           >
-            <img
-              className="w-full h-full object-cover"
-              alt="Alex Rivers Avatar"
-              src="https://lh3.googleusercontent.com/aida-public/AB6AXuCVjrMSkVlI8NwRbGv7uDRlSMrfJXT0seWwo-MY9fLOmTaP_TqO0AZKJEipd7_QC91r2SFodHEiYVoQsC5fNJay5EPfpwyxNu60aakMARgotidlNkkAwjuQC48lemCT-WRHqQ5q14ISkt7FRmmywkOYMmXEyp0TvQSwu7caTDu8Om1ZdsC_WO6Qyf3vWr_jBySG0gbe4yuXG6u9P2YbjOmzPq2doNN6-gfXt9SzKIEOP-ANhckoyHL_JLx3wDliX6PpsGncKqsKyA"
-              referrerPolicy="no-referrer"
-            />
+            <span className="w-full h-full flex items-center justify-center font-display text-sm font-bold text-white bg-gradient-to-tr from-purple-500 to-pink-500">
+              {(userName || "?").trim().charAt(0).toUpperCase()}
+            </span>
           </button>
 
         </div>
@@ -330,7 +370,7 @@ export default function Dashboard({
             </button>
           </nav>
 
-          {/* Level up Pro promo block */}
+          {/* Current level + retake */}
           <div className="mt-auto p-5 rounded-2xl bg-[#111827]/80 border border-white/5 relative overflow-hidden group">
             <h4 className="font-display text-xs text-purple-400 uppercase tracking-widest font-bold mb-1">
               Current Level
@@ -345,9 +385,6 @@ export default function Dashboard({
                 Retake Assessment
               </button>
             )}
-            <button className="w-full py-2.5 bg-purple-600 hover:bg-purple-500 text-white font-display text-xs font-bold rounded-xl transition-all active:scale-95 cursor-pointer shadow-lg shadow-purple-600/10">
-              Upgrade to Pro
-            </button>
           </div>
         </aside>
 
@@ -390,12 +427,21 @@ export default function Dashboard({
                       </h1>
 
                       <p className="text-sm md:text-base text-gray-300 leading-relaxed">
-                        Your tactile layout precision and responsive visual rhythm are soaring! You are currently mastering the <strong className="text-[#00f1ab]">{curriculum?.topic || "AI Generated"} Pathway</strong> built for your <strong className="text-purple-400">{learningStyleLabel}</strong> style.
+                        {pathLessons.length > 0 ? (
+                          <>
+                            Your <strong className="text-[#00f1ab]">{curriculum?.topic} path</strong> has{" "}
+                            <strong className="text-white">{pathLessons.length} {pathLessons.length === 1 ? "lesson" : "lessons"}</strong>
+                            {estDays && dailyMin ? <>, about <strong className="text-white">{estDays} {estDays === 1 ? "day" : "days"}</strong> at {dailyMin} minutes a day</> : null}
+                            , matched to your <strong className="text-purple-400">{learningStyleLabel}</strong> style.
+                          </>
+                        ) : (
+                          "Take the assessment to get a learning path built from your answers."
+                        )}
                       </p>
 
                       <div className="pt-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
                         <button
-                          onClick={() => onStartLesson?.(nextActiveNode ? { title: nextActiveNode.title, description: nextActiveNode.description, xp: nextActiveNode.xp, topic: curriculum?.topic, learningStyle } : { title: "UI Fundamentals Theory", topic: curriculum?.topic, learningStyle })}
+                          onClick={() => (nextActiveNode ? openNode(nextActiveNode) : handleNav("roadmap"))}
                           className="px-8 py-3.5 bg-purple-600 hover:bg-purple-500 text-white font-display text-xs font-bold uppercase tracking-widest rounded-xl transition-all shadow-lg shadow-purple-600/30 flex items-center justify-center gap-2 group cursor-pointer active:scale-95"
                         >
                           Resume Path
@@ -464,37 +510,9 @@ export default function Dashboard({
                 </section>
 
                 {/* Analytics Metrics Grid */}
-                <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
 
-                  {/* Card 1: Total Practice Time */}
-                  <div className="p-6 rounded-3xl bg-[#0f172a]/50 border border-white/5 flex flex-col justify-between hover:border-purple-500/20 transition-all duration-300 shadow-xl group">
-                    <div className="flex justify-between items-start mb-4">
-                      <div className="p-2.5 rounded-xl bg-purple-500/10 text-purple-400 border border-purple-500/20">
-                        <Clock className="w-5 h-5" />
-                      </div>
-                      <span className="text-[10px] text-emerald-400 font-mono font-bold bg-emerald-500/5 px-2 py-0.5 rounded border border-emerald-500/10">
-                        +12% THIS WEEK
-                      </span>
-                    </div>
-
-                    <div className="space-y-1">
-                      <span className="text-xs text-gray-400 font-medium block">Total Practice Time</span>
-                      <h3 className="font-display text-3xl font-black text-white">{practiceHours} hrs</h3>
-                    </div>
-
-                    {/* Clean mock mini bar chart tracker */}
-                    <div className="mt-5 space-y-1.5">
-                      <div className="flex justify-between text-[9px] text-gray-500 font-bold uppercase">
-                        <span>Weekly Streak</span>
-                        <span>Goal Met</span>
-                      </div>
-                      <div className="h-2 w-full bg-[#121c38] rounded-full overflow-hidden relative">
-                        <div className="h-full bg-purple-500 rounded-full w-4/5"></div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Card 2: Path Progress (replaces a fabricated 'Concept Accuracy' score — there's no quiz-scoring data to back that metric) */}
+                  {/* Path Progress */}
                   <div className="p-6 rounded-3xl bg-[#0f172a]/50 border border-white/5 flex flex-col justify-between hover:border-[#00f1ab]/20 transition-all duration-300 shadow-xl group">
                     <div className="flex justify-between items-start mb-4">
                       <div className="p-2.5 rounded-xl bg-emerald-500/10 text-[#00f1ab] border border-emerald-500/20">
@@ -528,7 +546,7 @@ export default function Dashboard({
                     </div>
 
                     <p className="text-[10px] text-gray-500 mt-5 leading-relaxed font-medium">
-                      You've completed {completedNodeCount} of {nodes.length} modules in your current path.
+                      You've completed {completedNodeCount} of {realNodes.length} {realNodes.length === 1 ? "node" : "nodes"} in your current path.
                     </p>
                   </div>
 
@@ -551,23 +569,17 @@ export default function Dashboard({
                     <div className="space-y-1">
                       <span className="text-xs text-gray-400 font-medium block">Next Milestone Node</span>
                       <h3 className="font-display text-base md:text-lg font-black text-white leading-tight">
-                        {nextActiveNode?.title || "Path Complete"}
+                        {nextActiveNode?.title || "No path yet"}
                       </h3>
                       <p className="text-[10px] text-gray-500 font-semibold uppercase tracking-wider">
-                        Estimated time: {nextActiveNode?.estimatedTime || "25 mins"}
+                        Estimated time: {nextActiveNode?.estimatedTime || "-"}
                       </p>
                     </div>
 
                     <button
                       onClick={() => {
-                        if (nextActiveNode && onStartLesson) {
-                          onStartLesson({
-                            title: nextActiveNode.title,
-                            description: nextActiveNode.description,
-                            xp: nextActiveNode.xp,
-                            topic: curriculum?.topic,
-                            learningStyle
-                          });
+                        if (nextActiveNode) {
+                          openNode(nextActiveNode);
                         } else {
                           handleNav("roadmap");
                         }
@@ -580,83 +592,79 @@ export default function Dashboard({
 
                 </section>
 
-                {/* AI Insights & Recommendations Panel */}
+                {/* Why this path */}
+                {pathLessons.length > 0 && (
                 <section className="p-6 md:p-8 rounded-3xl bg-[#0f172a]/50 border border-purple-500/15 shadow-xl space-y-6">
 
                   <div className="flex items-center gap-3 border-b border-white/5 pb-4">
                     <div className="p-2 bg-purple-500/10 text-purple-400 rounded-xl border border-purple-500/20">
-                      <Brain className="w-5 h-5 animate-pulse" />
+                      <Brain className="w-5 h-5" />
                     </div>
                     <div>
-                      <h2 className="font-display text-lg font-extrabold text-white">
-                        AI Insights & Personalized Recommendations
-                      </h2>
+                      <h2 className="font-display text-lg font-extrabold text-white">Why this path</h2>
                       <p className="text-xs text-gray-500">
-                        Synthesized recommendations generated dynamically based on your curriculum telemetry.
+                        Built from your answers and the lessons our team has reviewed.
                       </p>
                     </div>
                   </div>
 
-                  {/* Recommended list items */}
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-
-                    {/* Item 1 */}
-                    <div className="p-5 rounded-2xl bg-[#050b18] border border-purple-500/20 hover:border-purple-500/40 transition-all flex flex-col justify-between">
-                      <div className="space-y-3">
-                        <div className="flex justify-between items-center">
-                          <span className="px-2.5 py-1 rounded bg-purple-500/10 text-purple-400 border border-purple-500/15 text-[9px] font-bold uppercase tracking-wider">
-                            Next Logical Step
-                          </span>
-                          <span className="text-[10px] text-emerald-400 italic font-medium">98% Match Rate</span>
-                        </div>
-
-                        <h4 className="font-display text-base font-black text-white">
-                          Advanced CSS Grid
-                        </h4>
-
-                        <p className="text-xs text-gray-400 leading-relaxed">
-                          Based on your recent Flexbox spacing mastery, you're ready to tackle complex 2D responsive grids and implicit row track heights.
-                        </p>
-                      </div>
-
-                      <div className="pt-4 flex items-center justify-between border-t border-white/5 mt-4 text-[10px] text-gray-500">
-                        <span className="font-semibold">420 peers started this today</span>
-                        <span className="text-purple-400 font-bold hover:underline cursor-pointer" onClick={() => handleNav("roadmap")}>
-                          Start Module &rarr;
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Item 2 */}
-                    <div className="p-5 rounded-2xl bg-[#050b18] border border-white/5 hover:border-purple-500/20 transition-all flex flex-col justify-between">
-                      <div className="space-y-3">
-                        <div className="flex justify-between items-center">
-                          <span className="px-2.5 py-1 rounded bg-orange-500/10 text-orange-400 border border-orange-500/15 text-[9px] font-bold uppercase tracking-wider">
-                            Skill Gap Identified
-                          </span>
-                          <span className="text-[10px] text-orange-400 italic font-medium">High Priority</span>
-                        </div>
-
-                        <h4 className="font-display text-base font-black text-white">
-                          Typography Systems
-                        </h4>
-
-                        <p className="text-xs text-gray-400 leading-relaxed">
-                          Strengthen your UI visual balance! Mastering typography scale hierarchies and vertical line spacing will boost your portfolio test rating by up to 20%.
-                        </p>
-                      </div>
-
-                      <div className="pt-4 flex items-center justify-between border-t border-white/5 mt-4 text-[10px] text-gray-500">
-                        <span className="font-semibold">Est. 15 minutes review</span>
-                        <span className="text-purple-400 font-bold hover:underline cursor-pointer" onClick={() => handleNav("roadmap")}>
-                          Review Now &rarr;
-                        </span>
-                      </div>
-                    </div>
-
+                  {/* The learner's own answers */}
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      ["Level", getLevelLabel(answers.level)],
+                      ["Goal", getGoalLabel(answers.primary_goal)],
+                      ["Time", getCommitmentLabel(answers.commitment)],
+                      ["Format", getStyleLabel(answers.learning_style)],
+                    ].map(([k, v]) => (
+                      <span key={k} className="px-3 py-1.5 rounded-lg bg-white/[0.04] border border-white/10 text-[11px] text-gray-300">
+                        <span className="text-gray-500">{k}: </span>{v}
+                      </span>
+                    ))}
                   </div>
 
+                  <p className="text-sm text-gray-300 leading-relaxed">
+                    That gives you {pathLessons.length} {pathLessons.length === 1 ? "lesson" : "lessons"}
+                    {estDays && dailyMin ? `, about ${estDays} ${estDays === 1 ? "day" : "days"} at ${dailyMin} minutes a day` : ""}.
+                    {curriculum?.levelNote ? ` ${curriculum.levelNote}` : ""}
+                  </p>
+
+                  {/* One reason per lesson */}
+                  <ol className="space-y-3">
+                    {pathLessons.map((l) => (
+                      <li key={l.lessonId} className="flex items-start gap-3 p-4 rounded-2xl bg-[#050b18] border border-white/5">
+                        <span className="w-7 h-7 shrink-0 rounded-lg bg-purple-500/10 text-purple-400 text-xs font-bold flex items-center justify-center">{l.order}</span>
+                        <div className="min-w-0">
+                          <h4 className="font-display text-sm font-bold text-white">{l.title}</h4>
+                          <p className="text-xs text-gray-400 leading-relaxed mt-1">{l.reason}</p>
+                          {!l.formatMatched && (
+                            <p className="text-[10px] text-amber-400/90 mt-1.5">We don't have a {getStyleLabel(answers.learning_style)} version of this lesson yet, so you get the closest one.</p>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+
+                  {skippedLessons.length > 0 && (
+                    <div className="space-y-2">
+                      <h3 className="font-display text-[10px] text-gray-500 uppercase tracking-widest font-bold">Left out for you</h3>
+                      <ul className="space-y-1.5">
+                        {skippedLessons.map((l) => (
+                          <li key={l.lessonId} className="text-xs text-gray-400">
+                            <span className="text-gray-300 font-semibold">{l.title}.</span> {l.reason}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  <p className="text-[11px] text-gray-500 leading-relaxed border-t border-white/5 pt-4">
+                    {reasonsFromAi
+                      ? "The reasons above were written by an AI from your answers. It can only reorder and explain lessons from our reviewed list; it cannot add lessons or videos."
+                      : "These reasons are standard text because the AI was not available when your path was made. Retake the assessment to try again."}
+                  </p>
+
                 </section>
+                )}
 
               </div>
 
@@ -671,20 +679,33 @@ export default function Dashboard({
                     {learningStyleLabel} Track
                   </span>
                   <h1 className="font-display text-3xl md:text-5xl text-white font-extrabold tracking-tight mb-3">
-                    {curriculum?.topic ? `${curriculum.topic} Mastery Path` : "Design Mastery Path"}
+                    {curriculum?.topic ? `${curriculum.topic} Learning Path` : "Your Learning Path"}
                   </h1>
                   <p className="text-xs md:text-sm text-gray-400 max-w-lg mx-auto leading-relaxed">
                     {curriculum?.targetTrajectory
                       ? `Your personalized roadmap to ${curriculum.targetTrajectory}. Follow the winding nodes to your next milestone challenge.`
-                      : "Your personalized roadmap to becoming a Senior Product Designer. Follow the winding nodes to your next milestone challenge."}
+                      : "Your personalized roadmap. Build a path with the assessment to see it here."}
                   </p>
                 </div>
 
                 {/* Game Map Roadmap Winding Node Container */}
-                <div className="relative min-h-[1450px] md:min-h-[1650px] px-2">
+                {nodes.length === 0 && (
+                  <div className="max-w-md mx-auto text-center p-6 rounded-2xl bg-[#0b0f19] border border-white/10">
+                    <p className="text-sm text-gray-300 leading-relaxed">
+                      {curriculumLoading
+                        ? "Loading your path..."
+                        : isOldPath
+                          ? "Your saved path was made with an older version of SkillMatch and is missing its lesson details. Use Retake Assessment to build a new one."
+                          : "You don't have a learning path yet. Use Retake Assessment to build one."}
+                    </p>
+                  </div>
+                )}
+
+                <div className="relative px-2" style={{ minHeight: nodes.length === 0 ? 0 : Math.max(420, nodes.length * 300 + 160) }}>
 
                   {/* Connecting Winding SVGs */}
                   {/* Desktop curved path line */}
+                  {nodes.length > 1 && (
                   <svg className="hidden md:block absolute left-1/2 -translate-x-1/2 top-0 w-[600px] h-[1600px]" fill="none" viewBox="0 0 600 1600" xmlns="http://www.w3.org/2000/svg">
                     <path
                       d="M300 0 C 300 100, 100 150, 100 300 C 100 450, 500 450, 500 600 C 500 750, 150 750, 150 900 C 150 1050, 450 1050, 450 1200 C 450 1350, 300 1400, 300 1600"
@@ -704,7 +725,10 @@ export default function Dashboard({
                     </defs>
                   </svg>
 
+                  )}
+
                   {/* Mobile linear vertical dotted track */}
+                  {nodes.length > 1 && (
                   <svg className="md:hidden absolute left-1/2 -translate-x-1/2 top-0 w-2 h-full" fill="none" preserveAspectRatio="none" viewBox="0 0 8 1000" xmlns="http://www.w3.org/2000/svg">
                     <line
                       x1="4"
@@ -725,6 +749,7 @@ export default function Dashboard({
                       </linearGradient>
                     </defs>
                   </svg>
+                  )}
 
                   {/* Nodes list mapping */}
                   {nodes.map((node) => {
@@ -773,7 +798,7 @@ export default function Dashboard({
                                   {node.title}
                                 </h4>
                                 <p className="text-[9px] text-gray-500 uppercase tracking-wider font-semibold mt-0.5">
-                                  {node.lessons} Lessons • {node.xp} XP
+                                  {node.lessons} {node.lessons === 1 ? "Lesson" : "Lessons"} • {node.estimatedTime}
                                 </p>
                               </div>
                             ) : (
@@ -782,7 +807,7 @@ export default function Dashboard({
                                   {node.title}
                                 </h5>
                                 <p className="text-[9px] text-gray-600 font-medium">
-                                  {node.lessons} Lessons • {node.xp} XP
+                                  {node.comingSoon ? "Coming soon" : `${node.lessons} ${node.lessons === 1 ? "Lesson" : "Lessons"} • ${node.estimatedTime}`}
                                 </p>
                               </div>
                             )}
@@ -807,7 +832,7 @@ export default function Dashboard({
       {/* Node Detail Sheet Modal View */}
       {selectedNode && (
         <div className="fixed inset-0 bg-black/85 backdrop-blur-sm z-55 flex items-center justify-center p-4">
-          <div className="bg-[#0b0f19] border border-white/10 rounded-3xl p-6 max-w-sm w-full shadow-2xl relative">
+          <div className="bg-[#0b0f19] border border-white/10 rounded-3xl p-6 max-w-md w-full max-h-[90vh] overflow-y-auto shadow-2xl relative">
             <button
               onClick={() => setSelectedNode(null)}
               className="absolute top-4 right-4 text-gray-500 hover:text-white p-1 rounded-full hover:bg-white/5 cursor-pointer"
@@ -838,54 +863,81 @@ export default function Dashboard({
                 </h3>
                 <span className="text-[10px] text-purple-400 uppercase tracking-wider font-bold">
                   {selectedNode.status === "completed"
-                    ? "Completed Section"
+                    ? "Completed"
                     : selectedNode.status === "active"
-                      ? "Current Active Goal"
-                      : "Locked Pathway Node"}
+                      ? "Current goal"
+                      : selectedNode.comingSoon ? "Coming soon" : "Locked"}
                 </span>
               </div>
             </div>
 
-            <p className="text-xs text-gray-400 leading-relaxed mb-6">
-              {selectedNode.status === "completed"
-                ? "You have successfully completed this module with flying colors! Revise lessons any time to reinforce visual rhythm foundations."
-                : selectedNode.status === "active"
-                  ? "Dive deep into responsive layout metrics, component models, and visual alignment hierarchies."
-                  : "Complete preceding milestone challenges first and gain adequate XP score points to unlock."}
+            <p className="text-xs text-gray-400 leading-relaxed mb-4">
+              {selectedNode.comingSoon
+                ? "Coming soon. We are still choosing and checking the lessons for this topic, so it can't be opened yet."
+                : selectedNode.status === "locked"
+                  ? "Finish the node before this one to unlock it."
+                  : selectedNode.description || "Open a lesson to begin."}
             </p>
 
-            <div className="grid grid-cols-2 gap-3 mb-6 bg-[#030712] p-4 rounded-2xl border border-white/5">
+            {!selectedNode.comingSoon && (
+            <div className="grid grid-cols-2 gap-3 mb-4 bg-[#030712] p-4 rounded-2xl border border-white/5">
               <div>
-                <span className="text-[9px] text-gray-500 block uppercase font-bold">Total Lessons</span>
-                <span className="text-xs text-white font-bold">{selectedNode.lessons} Modules</span>
+                <span className="text-[9px] text-gray-500 block uppercase font-bold">Lessons</span>
+                <span className="text-xs text-white font-bold">{selectedNode.lessons}</span>
               </div>
               <div>
-                <span className="text-[9px] text-gray-500 block uppercase font-bold">XP Reward</span>
-                <span className="text-xs text-purple-400 font-bold">+{selectedNode.xp} XP</span>
+                <span className="text-[9px] text-gray-500 block uppercase font-bold">Total time</span>
+                <span className="text-xs text-purple-400 font-bold">{selectedNode.estimatedTime}</span>
               </div>
             </div>
+            )}
+
+            <ul className={`space-y-2 max-h-64 overflow-y-auto pr-1 ${selectedNode.comingSoon ? "" : "mb-6"}`}>
+              {selectedNode.lessonList.map((l) => {
+                const v = l.variants.find((x) => x.id === l.variantId) || l.variants[0];
+                const locked = selectedNode.status === "locked";
+                return (
+                  <li key={l.lessonId}>
+                    <button
+                      disabled={locked}
+                      onClick={() => {
+                        onOpenLesson?.(l);
+                        setSelectedNode(null);
+                      }}
+                      className="w-full text-left flex items-center gap-3 p-3 rounded-xl bg-white/[0.03] border border-white/5 hover:bg-white/[0.07] hover:border-purple-500/30 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      <span className="w-7 h-7 shrink-0 rounded-lg bg-purple-500/10 text-purple-400 text-xs font-bold flex items-center justify-center">{l.order}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm text-white font-semibold truncate">{l.title}</span>
+                        <span className="block text-[10px] text-gray-500">
+                          {v.type === "video" ? "Video" : "Hands-on task"} · {l.durationMin} min
+                          {l.formatMatched ? "" : " · closest format"}
+                        </span>
+                      </span>
+                      <ChevronRight className="w-4 h-4 text-gray-600 shrink-0" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
 
             <div className="flex gap-3">
               <button
                 onClick={() => setSelectedNode(null)}
                 className="flex-1 py-3 bg-white/5 hover:bg-white/10 text-gray-300 rounded-xl font-display text-xs font-bold uppercase transition-all cursor-pointer"
               >
-                Close View
+                Close
               </button>
 
               {selectedNode.status !== "locked" && (
                 <button
                   onClick={() => {
-                    if (onStartLesson) {
-                      onStartLesson({ title: selectedNode.title, description: selectedNode.description, xp: selectedNode.xp, topic: curriculum?.topic, learningStyle });
-                    } else {
-                      alert(`Starting node lesson: ${selectedNode.title}`);
-                    }
+                    openNode(selectedNode);
                     setSelectedNode(null);
                   }}
                   className="flex-1 py-3 bg-purple-600 hover:bg-purple-500 text-white rounded-xl font-display text-xs font-bold uppercase tracking-wider shadow-lg shadow-purple-600/20 transition-all active:scale-95 cursor-pointer"
                 >
-                  {selectedNode.status === "completed" ? "Review Node" : "Start Node"}
+                  Start first lesson
                 </button>
               )}
             </div>
@@ -935,15 +987,3 @@ export default function Dashboard({
     </div>
   );
 }
-
-
-
-
-
-
-
-
-
-
-
-

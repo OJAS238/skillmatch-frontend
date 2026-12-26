@@ -51,7 +51,6 @@ interface UserStats {
 export default function Leaderboard({ onNavigate, onRestart, selectedAnswers, activeTab = "Leaderboard" }: LeaderboardProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [studyRoomJoined, setStudyRoomJoined] = useState(false);
 
   // --- 📊 REAL MONGODB USER STATS (for the header chips + Badge Case) ---
   const [userStats, setUserStats] = useState<UserStats | null>(null);
@@ -84,48 +83,8 @@ export default function Leaderboard({ onNavigate, onRestart, selectedAnswers, ac
       ? "Aural Listener"
       : "Kinesthetic Builder";
 
-  const fallbackStandings: Standing[] = [
-    {
-      rank: 1,
-      name: "Alex Vanguard",
-      role: "UI Design Master",
-      xp: 14250,
-      change: "+240 today",
-      avatar: "https://lh3.googleusercontent.com/aida-public/AB6AXuCAZm_Nm2iWoVkUxYhKLTv6zO0aQwrmxgw5GSQYFJhy6izP1rpG5aUpKdGUzr6HFqFlp3b3gjkho9noohALh_mzULOYC1uWgF9x3rNL4U6G0X0oTVGXhG9RWt-l52Er4vR3Xn5-pNeR1WPT7ni7gB0JtZCpw2cGWWHT0fDhpjkoPjAgAZpZn5HmsBxS9xRD-O0S9bqrJjd3owqEfH-LxBpFMWoPX2JCQzHjCJXMEp4qLz54bcj30fyxBP2EKKwdioZnR4hWVztWbQ"
-    },
-    {
-      rank: 2,
-      name: "Sarah Matrix",
-      role: "React Specialist",
-      xp: 13900,
-      avatar: "https://lh3.googleusercontent.com/aida-public/AB6AXuA0kfHlT_GM3tfE8TSPz0SV6gQM_j5Lz_sWZ8jgPRi_spoYnR0m-p4vrY4yglfS2MY2TszkfyjXgPM4jcrmPPxkTt7rBqKmGjaKPpQXhrutoBAeqW4fE6Zy9Ph4v_ew1FKDUsmYKg1Z48EacYVt1haW1uqTXB6Pi5Z2zbTvksJyYt9gTcRFZCVLY0zD1u5XbFvp1ZB3m_-2flRyy_g4ZFDLGek8yec5UwJI06OY2gPsT0e-w0Vw1wkHqc0iRyQ4WeevSWnlyQm7IQ"
-    },
-    {
-      rank: 3,
-      name: "YOU",
-      role: learningStyleLabel,
-      xp: 12420,
-      change: "580 XP TO RANK UP",
-      avatar: "https://lh3.googleusercontent.com/aida-public/AB6AXuCVjrMSkVlI8NwRbGv7uDRlSMrfJXT0seWwo-MY9fLOmTaP_TqO0AZKJEipd7_QC91r2SFodHEiYVoQsC5fNJay5EPfpwyxNu60aakMARgotidlNkkAwjuQC48lemCT-WRHqQ5q14ISkt7FRmmywkOYMmXEyp0TvQSwu7caTDu8Om1ZdsC_WO6Qyf3vWr_jBySG0gbe4yuXG6u9P2YbjOmzPq2doNN6-gfXt9SzKIEOP-ANhckoyHL_JLx3wDliX6PpsGncKqsKyA",
-      isYou: true
-    },
-    {
-      rank: 4,
-      name: "David Cipher",
-      role: "Backend Sage",
-      xp: 11800,
-      avatar: "https://lh3.googleusercontent.com/aida-public/AB6AXuCD5wZ3XPvzwooWm1fWFBPQWEgFnh6QLyi1QU_jHSaqdRjsq1ZUxgNiLT1KcwDnAj7zKkzSWMcksc81Tru2xwXi7u77-kXyMya8YxmEWyiYZib6b8QTmktWArCR6iIieEEHiHXSbt1gt2aHjqKD2_bDqaXCDb35blGAHTofpaX8Wb4wQf5tMMAgtl53WmcPQdXLhc55jTsT__YoFjLdOf8tv8J44TOUUOHJn0kNnYzQATWaiYcmDTno6F5fxrrTJTgPtu5LxQVr7Q"
-    },
-    {
-      rank: 5,
-      name: "Elena Prompt",
-      role: "System Designer",
-      xp: 11210,
-      avatar: "https://lh3.googleusercontent.com/aida-public/AB6AXuCxu2Dq-anbuavihMqgLTSGKLcl05fO3-6OfJQbhn17HXqvEMpuBZZND24gahzfNdTZ-nlGdKc33hx7AaPrICQbsbml7RlD_BdRdG8lHcJGLNESsU1t5OjWQNUCGD-JiEUxiK1DIMZtb_SWTS6jdodSrd0KJKZ_etjuf4HfNmhlOtt1NLcoh4PDhszix9KkddRmLQ-qYBqzh_zTqdX_XpnPuhQMFI8lY2mtUfz_VYQu-Eiv5YO3Loyp1NFV_Kb6xCY4YbrEBxfvzg"
-    }
-  ];
- 
-  const [standings, setStandings] = useState<Standing[]>(fallbackStandings);
+  const [standings, setStandings] = useState<Standing[]>([]);
+  const [boardStatus, setBoardStatus] = useState<"loading" | "ready" | "error">("loading");
  
   useEffect(() => {
     async function loadLeaderboard() {
@@ -146,8 +105,10 @@ export default function Leaderboard({ onNavigate, onRestart, selectedAnswers, ac
           }));
           setStandings(mapped);
         }
+        setBoardStatus("ready");
       } catch (err) {
-        console.error("Failed to load leaderboard, using fallback:", err);
+        console.error("Failed to load leaderboard:", err);
+        setBoardStatus("error");
       }
     }
     loadLeaderboard();
@@ -300,10 +261,8 @@ export default function Leaderboard({ onNavigate, onRestart, selectedAnswers, ac
             </button>
           </nav>
 
-          {/* Upgrade to Pro & helper stats bottom of navigation menu */}
+          {/* Retake assessment */}
           <div className="mt-auto p-5 rounded-2xl bg-[#121212] border border-white/5">
-            <h4 className="font-display text-sm text-white font-bold mb-1">Pro Learner</h4>
-            <p className="text-xs text-gray-500 mb-4">Unlock advanced visual paths and AI mentorship.</p>
             {onRestart && (
               <button
                 onClick={onRestart}
@@ -313,9 +272,6 @@ export default function Leaderboard({ onNavigate, onRestart, selectedAnswers, ac
                 Retake Assessment
               </button>
             )}
-            <button className="w-full py-2.5 bg-purple-600 hover:bg-purple-500 text-white font-display text-xs font-bold rounded-xl transition-all active:scale-95 cursor-pointer shadow-lg shadow-purple-600/10">
-              Upgrade to Pro
-            </button>
           </div>
         </aside>
 
@@ -327,7 +283,7 @@ export default function Leaderboard({ onNavigate, onRestart, selectedAnswers, ac
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               
               {/* Leaderboard standing area */}
-              <div className="lg:col-span-2 space-y-6">
+              <div className="lg:col-span-3 space-y-6">
                 
                 {/* Header Row */}
                 <div className="flex items-center justify-between">
@@ -337,14 +293,11 @@ export default function Leaderboard({ onNavigate, onRestart, selectedAnswers, ac
                     </div>
                     <div>
                       <h2 className="font-display text-xl md:text-3xl font-extrabold text-white">
-                        Emerald League
+                        Leaderboard
                       </h2>
-                      <p className="text-xs text-gray-500 mt-0.5">Top-tier visual learners competition standings</p>
+                      <p className="text-xs text-gray-500 mt-0.5">Learners ranked by total XP</p>
                     </div>
                   </div>
-                  <span className="font-display text-[10px] md:text-xs text-purple-400 font-bold uppercase tracking-widest bg-purple-600/10 px-3.5 py-1.5 rounded-full border border-purple-500/15 shrink-0">
-                    Ending in 2d 14h
-                  </span>
                 </div>
 
                 {/* Standing List Row Rows */}
@@ -433,137 +386,18 @@ export default function Leaderboard({ onNavigate, onRestart, selectedAnswers, ac
 
                   {filteredStandings.length === 0 && (
                     <div className="p-12 text-center rounded-2xl bg-[#111111] border border-white/5">
-                      <p className="text-gray-500 text-sm">No standings matched your search criteria.</p>
+                      <p className="text-gray-500 text-sm">
+                        {boardStatus === "loading"
+                          ? "Loading standings..."
+                          : boardStatus === "error"
+                            ? "Couldn't load the standings. The server may be waking up, so try again in a few seconds."
+                            : standings.length === 0
+                              ? "No learners on the board yet."
+                              : "No standings matched your search criteria."}
+                      </p>
                     </div>
                   )}
                 </div>
-
-              </div>
-
-              {/* Right Sidebar stats column (Badge Case & AI Peer Matchmaker) */}
-              <div className="space-y-6">
-                
-                {/* Badge Case standouts */}
-                <section className="p-6 rounded-3xl bg-[#111111] border border-white/5 shadow-xl relative overflow-hidden">
-                  <div className="flex items-center justify-between mb-6">
-                    <div>
-                      <h2 className="font-display text-lg font-bold text-white">
-                        Badge Case
-                      </h2>
-                      <p className="text-[10px] text-gray-500">Unlocked achievements status</p>
-                    </div>
-                    <Award className="w-5 h-5 text-purple-400 hover:rotate-12 transition-transform cursor-pointer" />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    {/* Flame Master */}
-                    <div className="flex flex-col items-center gap-2 p-3 bg-white/5 rounded-2xl hover:bg-white/10 transition-all cursor-help group text-center border border-white/5">
-                      <div className="w-12 h-12 rounded-full bg-orange-600/10 border border-orange-500/20 text-orange-400 flex items-center justify-center transition-transform group-hover:scale-110 shadow-[0_0_15px_rgba(249,115,22,0.15)]">
-                        <Flame className="w-6 h-6 fill-orange-500/20" />
-                      </div>
-                      <span className="font-display text-[10px] text-gray-300 font-bold tracking-tight">
-                        Flame Master
-                      </span>
-                      <span className="text-[8px] text-orange-400 font-medium uppercase tracking-wider">
-                        {userStats?.streak ?? 0}D Streak
-                      </span>
-                    </div>
-
-                    {/* Kinesthetic Guru */}
-                    <div className="flex flex-col items-center gap-2 p-3 bg-white/5 rounded-2xl hover:bg-white/10 transition-all cursor-help group text-center border border-white/5">
-                      <div className="w-12 h-12 rounded-full bg-[#10B981]/10 border border-[#10B981]/20 text-[#10B981] flex items-center justify-center transition-transform group-hover:scale-110 shadow-[0_0_15px_rgba(16,185,129,0.15)]">
-                        <Zap className="w-6 h-6" />
-                      </div>
-                      <span className="font-display text-[10px] text-gray-300 font-bold tracking-tight">
-                        Kinesthetic Guru
-                      </span>
-                      <span className="text-[8px] text-[#10B981] font-medium uppercase tracking-wider">
-                        Active Sandbox
-                      </span>
-                    </div>
-
-                    {/* Night Owl */}
-                    <div className="flex flex-col items-center gap-2 p-3 bg-white/5 rounded-2xl hover:bg-white/10 transition-all cursor-help group text-center border border-white/5">
-                      <div className="w-12 h-12 rounded-full bg-purple-600/10 border border-purple-500/20 text-purple-400 flex items-center justify-center transition-transform group-hover:scale-110 shadow-[0_0_15px_rgba(168,85,247,0.15)]">
-                        <Moon className="w-6 h-6 fill-purple-500/20" />
-                      </div>
-                      <span className="font-display text-[10px] text-gray-300 font-bold tracking-tight">
-                        Night Owl
-                      </span>
-                      <span className="text-[8px] text-purple-400 font-medium uppercase tracking-wider">
-                        2AM Lab Done
-                      </span>
-                    </div>
-
-                    {/* Locked badge slot */}
-                    <div className="flex flex-col items-center gap-2 p-3 bg-white/[0.02] rounded-2xl opacity-50 text-center border border-white/5">
-                      <div className="w-12 h-12 rounded-full bg-white/5 text-gray-600 flex items-center justify-center">
-                        <Lock className="w-5 h-5" />
-                      </div>
-                      <span className="font-display text-[10px] text-gray-500 font-bold tracking-tight">
-                        System Architect
-                      </span>
-                      <span className="text-[8px] text-gray-600 font-medium uppercase tracking-wider">
-                        Locked
-                      </span>
-                    </div>
-                  </div>
-
-                  <button className="w-full mt-4 py-2.5 border border-white/5 rounded-xl text-[10px] font-display uppercase tracking-widest text-gray-400 hover:text-white hover:bg-white/5 transition-all cursor-pointer">
-                    View All (24 Achievements)
-                  </button>
-                </section>
-
-                {/* AI Peer Matchmaking module matching Image */}
-                <section className="p-6 rounded-3xl bg-[#111111] border-l-4 border-purple-500 border-t border-r border-b border-white/5 relative overflow-hidden shadow-xl">
-                  <div className="absolute -right-8 -top-8 w-24 h-24 bg-purple-500/10 blur-3xl pointer-events-none"></div>
-                  
-                  <div className="flex items-center gap-2 mb-3.5">
-                    <Sparkles className="w-4 h-4 text-purple-400 animate-pulse" />
-                    <h2 className="font-display text-[10px] font-extrabold uppercase tracking-widest text-purple-400">
-                      AI Matchmaker
-                    </h2>
-                  </div>
-
-                  <p className="text-xs md:text-sm text-white font-medium leading-relaxed mb-4">
-                    <span className="font-bold text-purple-400">2 other {learningStyleLabel}s</span> are online studying UI Fundamentals right now!
-                  </p>
-
-                  {/* Peer Avatars Stack */}
-                  <div className="flex items-center -space-x-2.5 mb-5">
-                    <div className="w-9 h-9 rounded-full border-2 border-[#111111] bg-slate-700 overflow-hidden relative">
-                      <img
-                        className="w-full h-full object-cover"
-                        alt="Matchmaker Peer 1"
-                        src="https://lh3.googleusercontent.com/aida-public/AB6AXuDOgT7wV4Cw0Un5RCKEheuJtApE7V0VqG90kv1bHmxp4AA7jRTmzcv6pbpJSd0vMhFnIVxQ1e9y7j1GZ3XpisjI8jfjiS3TCk0zusOp0k7WH0tbrEEB_RIZxwNjvVaUtJ0FcdA04rxw-ETellDCS-zf5rk4mq8Y031jopb6elYRFSZqvnZysQc5PsaM4mrhPEzsQXvJKzOrF59ryk6sbElqqCFYi6rz8dWX7YdFnO3qH1czS9tyMqzi6dYFQN_kqtKqTfG1kCnbcQ"
-                      />
-                    </div>
-                    <div className="w-9 h-9 rounded-full border-2 border-[#111111] bg-slate-700 overflow-hidden relative">
-                      <img
-                        className="w-full h-full object-cover"
-                        alt="Matchmaker Peer 2"
-                        src="https://lh3.googleusercontent.com/aida-public/AB6AXuBR37_84fDoCthtj1iALlIL6LwJ4gQu3iU4BfDqvjO_7WbyTeEW2UfS_eeOrmhY7ZRxyZLpAy4X2JuLCuBFSUS5zM1cOHElXZocpIv7dB_B4B0Xhf03K8Cnb-oG0tITFLZr5Cg_mHYnU8bb4EXmIHnTAgVAPOtJzoI8jFc_LhVuumHjzc0yGzxAoUTYgz7RGU5e8l9ghV0k_pOLTIHQKgryca1B2cgGfUe_4YGPfDghKC_N6nUtCnXBH91IkBmQJ6Jwe8uvZgH0DA"
-                      />
-                    </div>
-                    <div className="w-9 h-9 rounded-full border-2 border-[#111111] bg-purple-600/20 text-purple-400 text-[10px] font-bold flex items-center justify-center shrink-0">
-                      +12
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={() => {
-                      setStudyRoomJoined(true);
-                      alert("Successfully connected! You have joined the UI Fundamentals Collaborative Live Study Room.");
-                    }}
-                    className={`w-full py-3.5 text-white font-display text-xs font-bold uppercase tracking-wider rounded-xl transition-all active:scale-95 cursor-pointer shadow-lg ${
-                      studyRoomJoined
-                        ? "bg-[#10B981] shadow-[#10B981]/20"
-                        : "bg-gradient-to-r from-purple-600 to-indigo-500 hover:from-purple-500 hover:to-indigo-400 shadow-purple-600/20"
-                    }`}
-                  >
-                    {studyRoomJoined ? "In Study Room" : "Join Study Room"}
-                  </button>
-                </section>
 
               </div>
 
@@ -609,5 +443,3 @@ export default function Leaderboard({ onNavigate, onRestart, selectedAnswers, ac
     </div>
   );
 }
-
-
