@@ -1,3 +1,4 @@
+import { levelInfo, XP_PER_LEVEL } from "../utils/level";
 import React, { useState, useEffect } from "react";
 import { API_BASE_URL } from "../config";
 import {
@@ -85,9 +86,9 @@ export default function Assessment({ onComplete }: AssessmentProps) {
   }, [userId]);
 
   const displayName = userStats?.name || fallbackName;
-  const userLevel = userStats ? Math.floor(userStats.xp / 500) + 1 : 1;
-  const xpForNextLevel = userStats ? (Math.floor(userStats.xp / 1000) + 1) * 1000 : 1000;
-  const xpProgressPercent = userStats ? Math.min(100, Math.round((userStats.xp / xpForNextLevel) * 100)) : 0;
+  const levelProgress = levelInfo(userStats?.xp);
+  const userLevel = levelProgress.level;
+  const xpProgressPercent = levelProgress.percent;
 
   const questions: Question[] = [
     {
@@ -372,7 +373,7 @@ export default function Assessment({ onComplete }: AssessmentProps) {
           </button>
 
           <div className="flex items-center gap-4 w-full">
-            <span className="text-gray-400 font-display text-xs font-bold whitespace-nowrap">{userStats?.xp ?? 0} / {xpForNextLevel} XP</span>
+            <span className="text-gray-400 font-display text-xs font-bold whitespace-nowrap">{levelProgress.xpIntoLevel} / {XP_PER_LEVEL} XP</span>
             <div className="h-2 w-full bg-[#1e1e1e] rounded-full overflow-hidden relative">
               <div
                 className="h-full bg-purple-500 rounded-full shadow-[0_0_10px_rgba(168,85,247,0.5)] transition-all duration-500"

@@ -1,3 +1,4 @@
+import { levelInfo, XP_PER_LEVEL } from "../utils/level";
 import React, { useState, useEffect } from "react";
 import { API_BASE_URL } from "../config";
 import {
@@ -87,10 +88,9 @@ export default function Profile({
     loadPeerRank();
   }, [userId]);
 
-  const xpForNextLevel = userStats ? (Math.floor(userStats.xp / 1000) + 1) * 1000 : 1000;
-  const xpProgressPercent = userStats ? Math.min(100, Math.round((userStats.xp / xpForNextLevel) * 100)) : 0;
-  const userLevel = userStats ? Math.floor(userStats.xp / 500) + 1 : 1;
-  const focusHours = userStats ? Math.round(userStats.focusTime / 60) : 0;
+  const levelProgress = levelInfo(userStats?.xp);
+  const xpProgressPercent = levelProgress.percent;
+  const userLevel = levelProgress.level;
 
   // Same unlock thresholds as the Badges page, kept in sync so "Milestones
   // Unlocked" here matches what's actually shown there.
@@ -156,7 +156,7 @@ export default function Profile({
           <div className="hidden lg:flex flex-col gap-1 w-44 shrink-0">
             <div className="flex justify-between items-end text-[10px] font-bold uppercase tracking-wider">
               <span className="text-gray-400">XP Progress</span>
-              <span className="text-purple-400 font-mono">{userStats?.xp ?? 0} / {xpForNextLevel}</span>
+              <span className="text-purple-400 font-mono">{levelProgress.xpIntoLevel} / {XP_PER_LEVEL} XP</span>
             </div>
             <div className="h-1.5 w-full bg-[#121c38] rounded-full overflow-hidden">
               <div
@@ -440,7 +440,7 @@ export default function Profile({
                 </div>
 
                 {/* Analytics Row: 3 metric cards */}
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-2 gap-4">
                   
                   {/* Card 1: Nodes Visited */}
                   <div className="p-4 rounded-2xl bg-[#0f172a]/50 border border-white/5 text-center flex flex-col justify-between items-center group hover:border-purple-500/20 transition-all">
@@ -455,20 +455,7 @@ export default function Profile({
                     </div>
                   </div>
 
-                  {/* Card 2: Focus Time */}
-                  <div className="p-4 rounded-2xl bg-[#0f172a]/50 border border-white/5 text-center flex flex-col justify-between items-center group hover:border-[#00f1ab]/20 transition-all">
-                    <div className="p-2 bg-emerald-500/10 text-[#00f1ab] rounded-xl mb-2">
-                      <Clock className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h4 className="font-display text-lg md:text-xl font-black text-white">{focusHours}h</h4>
-                      <span className="text-[8px] md:text-[9px] font-bold text-gray-500 uppercase tracking-widest block mt-0.5">
-                        Focus Time
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Card 3: Peer Ranking */}
+                  {/* Card 2: Peer Ranking */}
                   <div className="p-4 rounded-2xl bg-[#0f172a]/50 border border-white/5 text-center flex flex-col justify-between items-center group hover:border-indigo-500/20 transition-all">
                     <div className="p-2 bg-indigo-500/10 text-indigo-400 rounded-xl mb-2">
                       <Trophy className="w-5 h-5" />

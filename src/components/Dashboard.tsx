@@ -2,6 +2,9 @@ import React, { useState, useEffect } from "react";
 import { API_BASE_URL } from "../config";
 import { isUsableLesson } from "../types";
 import { nextLessonIn, nodeStatuses } from "../utils/pathProgress";
+import { levelInfo, XP_PER_LEVEL } from "../utils/level";
+import { todaysPlan } from "../utils/todaysPlan";
+import TodaysPlanCard from "./TodaysPlanCard";
 import type { PathLesson, PathUpcomingNode } from "../types";
 import { getCommitmentLabel, getGoalLabel, getLevelLabel, getStyleLabel } from "../utils/labels";
 import {
@@ -130,9 +133,9 @@ export default function Dashboard({
   // ------------------------------------
 
   // XP thresholds simply climb in increments of 1000 for the progress bar
-  const xpForNextLevel = userStats ? (Math.floor(userStats.xp / 1000) + 1) * 1000 : 1000;
-  const xpProgressPercent = userStats ? Math.min(100, Math.round((userStats.xp / xpForNextLevel) * 100)) : 0;
-  const userLevel = userStats ? Math.floor(userStats.xp / 500) + 1 : 1;
+  const levelProgress = levelInfo(userStats?.xp);
+  const xpProgressPercent = levelProgress.percent;
+  const userLevel = levelProgress.level;
 
   // =================================================================
 
@@ -234,6 +237,8 @@ export default function Dashboard({
   const reasonsFromAi = curriculum?.plan?.source === "ai";
 
   const nextActiveNode = nodes.find((n) => n.status === "active");
+  // Today's plan (Day 25): the first day of the saved session plan that still has an unpassed lesson
+  const plan = todaysPlan(curriculum?.sessions, passedIds, pathLessons, curriculum?.pacing?.commitment, dailyMin);
   const realNodes = nodes.filter((n) => !n.comingSoon);
   const allDone = realNodes.length > 0 && realNodes.every((n) => n.status === "completed");
   const completedLessonCount = pathLessons.filter((l) => passedIds.has(l.lessonId)).length;
@@ -273,7 +278,7 @@ export default function Dashboard({
           <div className="hidden lg:flex flex-col gap-1 w-44 shrink-0">
             <div className="flex justify-between items-end text-[10px] font-bold uppercase tracking-wider">
               <span className="text-gray-400">XP Progress</span>
-              <span className="text-purple-400 font-mono">{userStats?.xp ?? 0} / {xpForNextLevel}</span>
+              <span className="text-purple-400 font-mono">{levelProgress.xpIntoLevel} / {XP_PER_LEVEL} XP</span>
             </div>
             <div className="h-1.5 w-full bg-[#121c38] rounded-full overflow-hidden">
               <div
@@ -603,6 +608,16 @@ export default function Dashboard({
                   </div>
 
                 </section>
+
+                {/* Today's plan */}
+                {plan && (
+                  <TodaysPlanCard
+                    plan={plan}
+                    commitmentLabel={getCommitmentLabel(curriculum?.pacing?.commitment)}
+                    lessons={pathLessons}
+                    onOpenLesson={(l) => onOpenLesson?.(l)}
+                  />
+                )}
 
                 {/* Why this path */}
                 {pathLessons.length > 0 && (

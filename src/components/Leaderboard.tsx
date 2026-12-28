@@ -1,3 +1,4 @@
+import { levelInfo } from "../utils/level";
 import React, { useState,useEffect } from "react";
 import { API_BASE_URL } from "../config";
 import {
@@ -72,7 +73,7 @@ export default function Leaderboard({ onNavigate, onRestart, selectedAnswers, ac
     loadStats();
   }, [userId]);
 
-  const userLevel = userStats ? Math.floor(userStats.xp / 500) + 1 : 1;
+  const userLevel = levelInfo(userStats?.xp).level;
 
   // Read learning style from selectedAnswers or default to "Visual"
   const learningStyle = selectedAnswers?.learning_style || "visual";
