@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { API_BASE_URL } from "../config";
 import { isUsableLesson } from "../types";
+import { nextLessonIn, nodeStatuses } from "../utils/pathProgress";
 import type { PathLesson, PathUpcomingNode } from "../types";
 import { getCommitmentLabel, getGoalLabel, getLevelLabel, getStyleLabel } from "../utils/labels";
 import {
@@ -47,6 +48,7 @@ interface Node {
   estimatedTime?: string;
   lessons: number;
   lessonList: PathLesson[];
+  doneCount: number;
   comingSoon?: boolean;
   xp: number;
   status: "completed" | "active" | "locked";
@@ -77,6 +79,7 @@ export default function Dashboard({
     rank: string;
     nodesVisited: number;
     focusTime: number;
+    completedLessons?: { lessonId: string }[];
   } | null>(null);
   const [statsLoading, setStatsLoading] = useState<boolean>(false);
 
@@ -177,8 +180,9 @@ export default function Dashboard({
         estimatedTime: "",
         lessons: 0,
         lessonList: [],
+        doneCount: 0,
         xp: 0,
-        status: idx === 0 ? "active" : "locked",
+        status: "locked",
         positionClass: positions[idx % positions.length],
         labelPositionClass: ""
       };
@@ -188,8 +192,13 @@ export default function Dashboard({
     node.lessons += 1;
     node.xp += lesson.xp;
   }
+  // Lessons the learner has passed on this path (the server records them when a quiz is passed)
+  const passedIds = new Set((userStats?.completedLessons || []).map((c) => c.lessonId));
+  const statuses = nodeStatuses(nodes.map((n) => ({ id: n.id, lessonIds: n.lessonList.map((l) => l.lessonId) })), passedIds);
   nodes.forEach((n) => {
     n.estimatedTime = `${n.lessonList.reduce((sum, l) => sum + l.durationMin, 0)} mins`;
+    n.doneCount = n.lessonList.filter((l) => passedIds.has(l.lessonId)).length;
+    n.status = statuses[n.id] || "locked";
   });
 
   // Nodes the catalog plans but has no reviewed lessons for yet. They cannot be opened.
@@ -202,6 +211,7 @@ export default function Dashboard({
       estimatedTime: "",
       lessons: 0,
       lessonList: [],
+      doneCount: 0,
       comingSoon: true,
       xp: 0,
       status: "locked",
@@ -210,9 +220,10 @@ export default function Dashboard({
     });
   }
 
-  // Opens the first lesson of a node in the lesson page
+  // Opens the next lesson of a node that has not been passed yet (the first one, if all are passed)
   const openNode = (node: Node) => {
-    if (node.lessonList[0]) onOpenLesson?.(node.lessonList[0]);
+    const lesson = nextLessonIn(node.lessonList, passedIds);
+    if (lesson) onOpenLesson?.(lesson);
   };
 
   // Facts for the "Why this path" panel. Everything here comes from the saved path or the learner's own answers.
@@ -222,10 +233,11 @@ export default function Dashboard({
   const estDays: number | undefined = curriculum?.pacing?.estimatedDays;
   const reasonsFromAi = curriculum?.plan?.source === "ai";
 
-  const nextActiveNode = nodes.find((n) => n.status === "active") || nodes[nodes.length - 1];
+  const nextActiveNode = nodes.find((n) => n.status === "active");
   const realNodes = nodes.filter((n) => !n.comingSoon);
-  const completedNodeCount = realNodes.filter((n) => n.status === "completed").length;
-  const pathProgressPercent = realNodes.length > 0 ? Math.round((completedNodeCount / realNodes.length) * 100) : 0;
+  const allDone = realNodes.length > 0 && realNodes.every((n) => n.status === "completed");
+  const completedLessonCount = pathLessons.filter((l) => passedIds.has(l.lessonId)).length;
+  const pathProgressPercent = pathLessons.length > 0 ? Math.round((completedLessonCount / pathLessons.length) * 100) : 0;
   const progressLabel =
     pathProgressPercent >= 80 ? "Nearly There" :
     pathProgressPercent >= 50 ? "Great Progress" :
@@ -444,7 +456,7 @@ export default function Dashboard({
                           onClick={() => (nextActiveNode ? openNode(nextActiveNode) : handleNav("roadmap"))}
                           className="px-8 py-3.5 bg-purple-600 hover:bg-purple-500 text-white font-display text-xs font-bold uppercase tracking-widest rounded-xl transition-all shadow-lg shadow-purple-600/30 flex items-center justify-center gap-2 group cursor-pointer active:scale-95"
                         >
-                          Resume Path
+                          {allDone ? "View Path" : completedLessonCount > 0 ? "Resume Path" : "Start Path"}
                           <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                         </button>
 
@@ -546,7 +558,7 @@ export default function Dashboard({
                     </div>
 
                     <p className="text-[10px] text-gray-500 mt-5 leading-relaxed font-medium">
-                      You've completed {completedNodeCount} of {realNodes.length} {realNodes.length === 1 ? "node" : "nodes"} in your current path.
+                      You've passed {completedLessonCount} of {pathLessons.length} {pathLessons.length === 1 ? "lesson" : "lessons"} in your current path.
                     </p>
                   </div>
 
@@ -569,10 +581,10 @@ export default function Dashboard({
                     <div className="space-y-1">
                       <span className="text-xs text-gray-400 font-medium block">Next Milestone Node</span>
                       <h3 className="font-display text-base md:text-lg font-black text-white leading-tight">
-                        {nextActiveNode?.title || "No path yet"}
+                        {nextActiveNode?.title || (allDone ? "All current lessons done" : "No path yet")}
                       </h3>
                       <p className="text-[10px] text-gray-500 font-semibold uppercase tracking-wider">
-                        Estimated time: {nextActiveNode?.estimatedTime || "-"}
+                        {nextActiveNode ? `${nextActiveNode.doneCount} of ${nextActiveNode.lessons} lessons done` : allDone ? "More topics are coming soon" : "-"}
                       </p>
                     </div>
 
@@ -586,7 +598,7 @@ export default function Dashboard({
                       }}
                       className="mt-5 w-full py-2 bg-indigo-600/15 hover:bg-indigo-600/25 text-indigo-400 text-xs font-bold uppercase rounded-xl transition-all border border-indigo-500/15 cursor-pointer flex items-center justify-center gap-1.5"
                     >
-                      Jump to node
+                      {nextActiveNode ? (nextActiveNode.doneCount > 0 ? "Continue" : "Jump to node") : "Open skill tree"}
                     </button>
                   </div>
 
@@ -798,7 +810,7 @@ export default function Dashboard({
                                   {node.title}
                                 </h4>
                                 <p className="text-[9px] text-gray-500 uppercase tracking-wider font-semibold mt-0.5">
-                                  {node.lessons} {node.lessons === 1 ? "Lesson" : "Lessons"} • {node.estimatedTime}
+                                  {node.doneCount} of {node.lessons} {node.lessons === 1 ? "lesson" : "lessons"} done • {node.estimatedTime}
                                 </p>
                               </div>
                             ) : (
@@ -807,7 +819,7 @@ export default function Dashboard({
                                   {node.title}
                                 </h5>
                                 <p className="text-[9px] text-gray-600 font-medium">
-                                  {node.comingSoon ? "Coming soon" : `${node.lessons} ${node.lessons === 1 ? "Lesson" : "Lessons"} • ${node.estimatedTime}`}
+                                  {node.comingSoon ? "Coming soon" : isCompleted ? `Completed • ${node.lessons} ${node.lessons === 1 ? "lesson" : "lessons"}` : `${node.lessons} ${node.lessons === 1 ? "Lesson" : "Lessons"} • ${node.estimatedTime}`}
                                 </p>
                               </div>
                             )}
@@ -875,15 +887,17 @@ export default function Dashboard({
               {selectedNode.comingSoon
                 ? "Coming soon. We are still choosing and checking the lessons for this topic, so it can't be opened yet."
                 : selectedNode.status === "locked"
-                  ? "Finish the node before this one to unlock it."
-                  : selectedNode.description || "Open a lesson to begin."}
+                  ? "Pass every lesson in the node before this one to unlock it."
+                  : selectedNode.status === "completed"
+                    ? "You've passed every lesson in this node. You can open any lesson to revise."
+                    : selectedNode.description || "Open a lesson to begin."}
             </p>
 
             {!selectedNode.comingSoon && (
             <div className="grid grid-cols-2 gap-3 mb-4 bg-[#030712] p-4 rounded-2xl border border-white/5">
               <div>
-                <span className="text-[9px] text-gray-500 block uppercase font-bold">Lessons</span>
-                <span className="text-xs text-white font-bold">{selectedNode.lessons}</span>
+                <span className="text-[9px] text-gray-500 block uppercase font-bold">Passed</span>
+                <span className="text-xs text-white font-bold">{selectedNode.doneCount} of {selectedNode.lessons}</span>
               </div>
               <div>
                 <span className="text-[9px] text-gray-500 block uppercase font-bold">Total time</span>
@@ -896,6 +910,7 @@ export default function Dashboard({
               {selectedNode.lessonList.map((l) => {
                 const v = l.variants.find((x) => x.id === l.variantId) || l.variants[0];
                 const locked = selectedNode.status === "locked";
+                const passed = passedIds.has(l.lessonId);
                 return (
                   <li key={l.lessonId}>
                     <button
@@ -906,12 +921,15 @@ export default function Dashboard({
                       }}
                       className="w-full text-left flex items-center gap-3 p-3 rounded-xl bg-white/[0.03] border border-white/5 hover:bg-white/[0.07] hover:border-purple-500/30 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
-                      <span className="w-7 h-7 shrink-0 rounded-lg bg-purple-500/10 text-purple-400 text-xs font-bold flex items-center justify-center">{l.order}</span>
+                      <span className={`w-7 h-7 shrink-0 rounded-lg text-xs font-bold flex items-center justify-center ${passed ? "bg-[#00f1ab]/15 text-[#00f1ab]" : "bg-purple-500/10 text-purple-400"}`}>
+                        {passed ? <Check className="w-4 h-4 stroke-[3]" /> : l.order}
+                      </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm text-white font-semibold truncate">{l.title}</span>
                         <span className="block text-[10px] text-gray-500">
                           {v.type === "video" ? "Video" : "Hands-on task"} · {l.durationMin} min
                           {l.formatMatched ? "" : " · closest format"}
+                          {passed ? " · passed" : ""}
                         </span>
                       </span>
                       <ChevronRight className="w-4 h-4 text-gray-600 shrink-0" />
@@ -937,7 +955,7 @@ export default function Dashboard({
                   }}
                   className="flex-1 py-3 bg-purple-600 hover:bg-purple-500 text-white rounded-xl font-display text-xs font-bold uppercase tracking-wider shadow-lg shadow-purple-600/20 transition-all active:scale-95 cursor-pointer"
                 >
-                  Start first lesson
+                  {selectedNode.status === "completed" ? "Review a lesson" : selectedNode.doneCount > 0 ? "Continue" : "Start first lesson"}
                 </button>
               )}
             </div>

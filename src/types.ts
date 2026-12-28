@@ -79,3 +79,44 @@ export function isUsableLesson(l: any): l is PathLesson {
     l.variants.length > 0
   );
 }
+
+// ---- Quiz (what /api/quiz/lesson/quiz and /api/quiz/lesson/submit send back) ----
+
+export interface QuizQuestion {
+  id: string;
+  keyPoint: string;
+  question: string;
+  options: string[];
+}
+
+export interface ClientQuiz {
+  quizId: string;
+  lessonId: string;
+  variantId: string;
+  source: "ai" | "catalog";
+  expiresAt: string;
+  questions: QuizQuestion[];
+}
+
+export interface QuizReviewItem {
+  id: string;
+  correct: boolean;
+  yourChoice: number;
+  correctIndex: number;
+  explanation: string;
+  keyPoint: { id: string; text: string | null };
+}
+
+export interface QuizResult {
+  lessonId: string;
+  passed: boolean;
+  score: number;
+  total: number;
+  passMark: number;
+  xpAwarded: number;
+  alreadyCompleted: boolean;
+  totalXp: number;
+  rank: string;
+  streak: number;
+  review: QuizReviewItem[];
+}

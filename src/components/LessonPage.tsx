@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { ArrowLeft, Clock, ExternalLink, Play, Wrench, Info, Check, Languages, Lock, PartyPopper } from "lucide-react";
-import type { PathLesson, PathVariant } from "../types";
+import type { PathLesson, PathVariant, QuizResult } from "../types";
 import YouTubePlayer from "./YouTubePlayer";
+import Quiz from "./Quiz";
 import type { YouTubePlayerHandle } from "./YouTubePlayer";
 import { loadProgress, saveProgress } from "../utils/lessonProgress";
 import type { LessonProgress, VideoProgress } from "../utils/lessonProgress";
@@ -276,7 +277,7 @@ function TaskVariantView({ variant, api }: { variant: PathVariant; api: Progress
   );
 }
 
-function QuizGate({ unlocked, hint, onOpen, opened }: { unlocked: boolean; hint: string; onOpen: () => void; opened: boolean }) {
+function QuizGate({ unlocked, hint, onOpen, passed }: { unlocked: boolean; hint: string; onOpen: () => void; passed: QuizResult | null }) {
   return (
     <div className={`rounded-2xl border p-5 space-y-3 ${unlocked ? "bg-emerald-500/5 border-emerald-500/20" : "bg-[#0b0f19] border-white/10"}`}>
       <div className="flex items-center justify-between gap-4 flex-wrap">
@@ -285,8 +286,16 @@ function QuizGate({ unlocked, hint, onOpen, opened }: { unlocked: boolean; hint:
             {unlocked ? <PartyPopper className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
           </span>
           <div>
-            <p className="font-display text-sm font-bold text-white">{unlocked ? "Lesson finished" : "Quiz locked"}</p>
-            <p className="text-[11px] text-gray-500">{unlocked ? "You can take the quiz now." : hint}</p>
+            <p className="font-display text-sm font-bold text-white">{passed ? "Quiz passed" : unlocked ? "Lesson finished" : "Quiz locked"}</p>
+            <p className="text-[11px] text-gray-500">
+              {passed
+                ? passed.xpAwarded > 0
+                  ? `+${passed.xpAwarded} XP earned. You can take another quiz to revise.`
+                  : "You can take another quiz to revise."
+                : unlocked
+                  ? "You can take the quiz now."
+                  : hint}
+            </p>
           </div>
         </div>
         <button
@@ -294,14 +303,9 @@ function QuizGate({ unlocked, hint, onOpen, opened }: { unlocked: boolean; hint:
           onClick={onOpen}
           className="px-5 py-3 rounded-xl font-display text-xs font-bold uppercase tracking-wider transition-all bg-purple-600 hover:bg-purple-500 text-white shadow-lg shadow-purple-600/20 cursor-pointer disabled:bg-white/5 disabled:text-gray-600 disabled:shadow-none disabled:cursor-not-allowed"
         >
-          Take the quiz
+          {passed ? "Another quiz" : "Take the quiz"}
         </button>
       </div>
-      {opened && (
-        <p className="text-xs text-gray-400 leading-relaxed border-t border-white/5 pt-3">
-          The quiz is the next thing we are building, so there is nothing to answer yet. Your finished lesson is remembered on this device.
-        </p>
-      )}
     </div>
   );
 }
@@ -311,7 +315,8 @@ export default function LessonPage({ lesson, learningStyle, onClose }: LessonPag
   const variant = lesson.variants.find((v) => v.id === variantId) || lesson.variants[0];
 
   const [progress, setProgress] = useState<LessonProgress>(() => loadProgress(lesson.lessonId));
-  const [quizOpened, setQuizOpened] = useState(false);
+  const [quizOpen, setQuizOpen] = useState(false);
+  const [quizPassed, setQuizPassed] = useState<QuizResult | null>(null);
   const update = (fn: (p: LessonProgress) => LessonProgress) =>
     setProgress((prev) => {
       const next = fn(prev);
@@ -323,6 +328,8 @@ export default function LessonPage({ lesson, learningStyle, onClose }: LessonPag
   // The quiz unlocks once any format of this lesson is finished
   const variantIds = lesson.variants.map((v) => v.id);
   const unlocked = progress.doneVariants.some((id) => variantIds.includes(id));
+  // The quiz asks about the format the learner finished (the one on screen, if it is finished)
+  const quizVariantId = progress.doneVariants.includes(variant.id) ? variant.id : progress.doneVariants.find((id) => variantIds.includes(id)) || variant.id;
   const gateHint =
     variant.type === "video"
       ? `Watch every part of the video to unlock it (${(progress.video[variant.id]?.ended || []).length} of ${(variant.segments || []).length} parts watched).`
@@ -390,7 +397,7 @@ export default function LessonPage({ lesson, learningStyle, onClose }: LessonPag
             <TaskVariantView key={variant.id} variant={variant} api={api} />
           )}
 
-          <QuizGate unlocked={unlocked} hint={gateHint} opened={quizOpened} onOpen={() => setQuizOpened(true)} />
+          <QuizGate unlocked={unlocked} hint={gateHint} passed={quizPassed} onOpen={() => setQuizOpen(true)} />
         </section>
 
         <aside className="space-y-5">
@@ -450,6 +457,15 @@ export default function LessonPage({ lesson, learningStyle, onClose }: LessonPag
           )}
         </aside>
       </main>
+
+      {quizOpen && (
+        <Quiz
+          lessonId={lesson.lessonId}
+          variantId={quizVariantId}
+          onClose={() => setQuizOpen(false)}
+          onPassed={(r) => setQuizPassed(r)}
+        />
+      )}
     </div>
   );
 }
